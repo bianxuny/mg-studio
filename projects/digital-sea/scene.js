@@ -2,7 +2,7 @@
 // 固定等距机位 + 极轻推镜 · 胶囊 = Figma SVG 原件（pill.json）· 郁金香 = 代码重绘（tulip-shapes.js）· 无文字
 import PILL from './assets/pill.json';
 import { ACTS, FALL } from './timeline.js';
-import { tulipShapes } from './tulip-shapes.js';
+import { tulipShapes } from '../../core/elements/tulip.js';
 
 export const DURATION = ACTS.结束;
 

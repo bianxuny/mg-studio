@@ -1,4 +1,4 @@
-import { drawTulip, tulipShapes, TULIP_COLORS } from './tulip-shapes.js';
+import { drawTulip, tulipShapes, TULIP_COLORS } from '../../core/elements/tulip.js';
 import PILL from './assets/pill.json';
 
 // ① 三种形态（放大）
