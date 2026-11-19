@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="19" height="13" viewBox="83.3900 135.7010 19 13" fill="none"><use xlink:href="#stroke12_19_6828" fill="url(#paint30_linear_19_6828)" /><use xlink:href="#stroke12_19_6828" fill="url(#paint31_linear_19_6828)" /><use xlink:href="#stroke12_19_6828" fill="url(#paint32_radial_19_6828)" /><mask id="stroke13_19_6828" fill="white">
+<use xlink:href="#stroke12_19_6828" />
+</mask><path d="M83.6099 135.701L95.6414 135.911C99.1202 135.972 101.891 138.841 101.83 142.32V142.32C101.77 145.799 98.9003 148.57 95.4215 148.509L83.39 148.299L83.6099 135.701Z" stroke-width="0.9" stroke="#0F62FE" stroke-opacity="0.85" style="mix-blend-mode:lighten" mask="url(#stroke13_19_6828)" /><defs><path id="stroke12_19_6828" d="M83.6099 135.701L95.6414 135.911C99.1202 135.972 101.891 138.841 101.83 142.32V142.32C101.77 145.799 98.9003 148.57 95.4215 148.509L83.39 148.299L83.6099 135.701Z" /><radialGradient id="paint32_radial_19_6828" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(74.4503 143.296) rotate(91) scale(9.69231 14.1026)">
+<stop stop-color="white" stop-opacity="0.55" />
+<stop offset="0.55" stop-color="white" stop-opacity="0" />
+<stop offset="1" stop-color="white" stop-opacity="0" />
+</radialGradient><linearGradient id="paint31_linear_19_6828" x1="83.4999" y1="142" x2="101.83" y2="142.32" gradientUnits="userSpaceOnUse">
+<stop stop-color="white" stop-opacity="0.4" />
+<stop offset="0.45" stop-color="white" stop-opacity="0" />
+<stop offset="1" stop-color="#82A8E8" stop-opacity="0.22" />
+</linearGradient><linearGradient id="paint30_linear_19_6828" x1="92.7751" y1="135.861" x2="92.5552" y2="148.459" gradientUnits="userSpaceOnUse">
+<stop stop-color="white" stop-opacity="0.99" />
+<stop offset="0.28" stop-color="#F4F9FF" stop-opacity="0.97" />
+<stop offset="0.55" stop-color="#DEEBFD" stop-opacity="0.96" />
+<stop offset="0.8" stop-color="#BED4F6" stop-opacity="0.95" />
+<stop offset="1" stop-color="#96B6EB" stop-opacity="0.95" />
+</linearGradient></defs></svg>

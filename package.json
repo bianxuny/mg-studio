@@ -1,0 +1,23 @@
+{
+  "name": "mg-studio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "MG 动画工作室：Figma 素材 → GSAP 网页原型 → 逐帧导出 MP4",
+  "scripts": {
+    "dev": "vite",
+    "new": "node tools/new-project.mjs",
+    "frames": "node tools/keyframes.mjs",
+    "export": "node tools/export-video.mjs",
+    "sheet": "node tools/contact-sheet.mjs"
+  },
+  "dependencies": {
+    "gsap": "3.13.0",
+    "lottie-web": "5.12.2",
+    "mp4-muxer": "5.1.3"
+  },
+  "devDependencies": {
+    "puppeteer-core": "23.11.1",
+    "vite": "^6.3.5"
+  }
+}

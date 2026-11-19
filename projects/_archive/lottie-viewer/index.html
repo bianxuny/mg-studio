@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>坠入数字海 · Lottie</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #fff; font-family: system-ui, sans-serif; }
+    #stage { position: fixed; inset: 0 0 110px 0; display: flex; align-items: center; justify-content: center; }
+    #anim { height: min(100%, calc((100vw - 32px) * 190 / 165)); aspect-ratio: 165 / 190; }
+    #loading { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); color: #697077; font-size: 13px; }
+    #bar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px; }
+    #scrub { width: 100%; accent-color: #0F62FE; }
+    .row { display: flex; gap: 10px; align-items: center; justify-content: center; font-size: 13px; color: #343A3F; }
+    .row button, .row select { padding: 6px 14px; border: 1px solid #0F62FE; background: #fff; color: #0F62FE; border-radius: 6px; cursor: pointer; font-size: 13px; }
+    .row button:hover { background: #EDF5FF; }
+    #time { font-variant-numeric: tabular-nums; min-width: 150px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div id="stage"><div id="anim"></div></div>
+  <div id="loading">加载中…（40MB）</div>
+  <div id="bar">
+    <input id="scrub" type="range" min="0" max="551" step="1" value="0" />
+    <div class="row">
+      <button id="btn-play">暂停</button>
+      <button id="btn-prev">◀ 帧</button>
+      <button id="btn-next">帧 ▶</button>
+      <span id="time">0.00s · f0</span>
+      <select id="speed">
+        <option value="0.25">0.25×</option>
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+      </select>
+    </div>
+  </div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

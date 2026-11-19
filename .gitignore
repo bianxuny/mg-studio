@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.DS_Store
+
+# 导出产物（视频/截图）不进仓库，需要时重新导出
+exports/**
+!exports/.gitkeep
+
+# 由 .lottie 解包出的大文件（40MB），用 tools/README.md 里的命令重新解包
+projects/_archive/lottie-viewer/lottie/animation.json
+
+# 临时
+.tmp/

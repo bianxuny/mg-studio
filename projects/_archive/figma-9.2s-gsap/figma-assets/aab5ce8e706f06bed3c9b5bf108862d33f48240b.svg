@@ -1,0 +1,15 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="4.16667" height="12.6" viewBox="0 0 4.16667 12.6" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="&#229;&#143;&#179;&#229;&#141;&#138; &#194;&#183; &#230;&#142;&#165;&#229;&#143;&#163;&#233;&#157;&#162;" opacity="0.45">
+<ellipse cx="2.08333" cy="6.3" rx="2.08333" ry="6.3" fill="url(#paint0_radial_609_3448)"/>
+<mask id="stroke0_609_3448" fill="white">
+<path d="M4.16667 6.3C4.16667 9.77939 3.23393 12.6 2.08333 12.6C0.93274 12.6 0 9.77939 0 6.3C0 2.82061 0.93274 0 2.08333 0C3.23393 0 4.16667 2.82061 4.16667 6.3Z"/>
+</mask>
+<ellipse cx="2.08333" cy="6.3" rx="2.08333" ry="6.3" stroke-width="0.7" stroke="#0F62FE" stroke-opacity="0.5" mask="url(#stroke0_609_3448)"/>
+</g>
+<defs>
+<radialGradient id="paint0_radial_609_3448" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1.5625 4.725) rotate(90) scale(7.875 2.60417)">
+<stop stop-color="#F0F7FF" stop-opacity="0.9"/>
+<stop offset="1" stop-color="#B9D2F6" stop-opacity="0.95"/>
+</radialGradient>
+</defs>
+</svg>

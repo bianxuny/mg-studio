@@ -1,0 +1,58 @@
+# MG Studio
+
+用代码做 MG 动画：**Figma 素材 → GSAP 网页原型（可拖动评审）→ 逐帧导出 MP4**。
+白底等距 2.5D、系列蓝绿、无文字。规范见 [docs/design-system.md](docs/design-system.md)。
+
+## 快速开始
+```bash
+pnpm install
+pnpm dev                                     # http://localhost:5173/projects/<项目>/
+pnpm new my-anim --title "我的动画"           # 从模板新建项目
+pnpm frames --project my-anim                # 关键帧联系表（不给时刻 = 每幕自动取 2 帧）
+pnpm frames --project my-anim 0.5 3 6 9      # 指定时刻
+pnpm export --project my-anim --format card  # 导出 MP4（自动 -v1 -v2 编号，不覆盖）
+pnpm sheet references/xxx.mp4 --every 0.25   # 参考视频 / 成片 → 抽帧联系表
+```
+画幅：`card` 1080×1244（默认，Figma 165×190 比例）· `wide` 1920×1080 · `square` 1080×1080 · `story` 1080×1920
+
+## 目录
+```
+core/                  所有项目共用的引擎（改这里 = 改所有项目，改前跑一遍回归）
+  stage.js             页面外壳：画布、画幅、幕跳转、GSDevTools、renderAt、MP4 导出钩子
+  timeline.js          createTimeline(S, ACTS) → T() / hit() / finish()
+  export.js            WebCodecs H.264 + mp4-muxer，逐帧确定性编码
+  iso.js               等距投影 createIso() + 网格地面 drawIsoGrid()
+  math.js              rng(seed)、缓动、clamp/lerp、rgba
+  sprites.js           0/1 字形与柔光缓存
+  palette.js           系列配色
+projects/
+  _template/           新项目模板（pnpm new 复制它）
+  digital-sea/         《坠入数字海》胶囊 → ∞ → 郁金香花园（15s，已定稿）
+  _archive/            早期原型：Figma 9.2s GSAP 复刻、Lottie 播放器
+tools/
+  new-project / keyframes / export-video / contact-sheet .mjs
+  figma/               Figma 素材处理：MCP 客户端、SVG 拆层（胶囊/郁金香）、Lottie 位图换矢量
+docs/design-system.md  视觉 + 动态规范（含用户偏好）
+references/            参考视频
+exports/               导出产物（不进 git）
+```
+
+## 每个项目的结构
+| 文件 | 管什么 |
+|---|---|
+| `README.md` | 简报 + 分镜表 + 决定记录 |
+| `timeline.js` | **节奏**：`ACTS`（幕 → 秒）、`createState()`、`buildTimeline()` |
+| `scene.js` | **画面**：`createScene(canvas, S, F)` → `render(t)`，只依赖 t 与 S |
+| `main.js` / `index.html` | 一行 `mountStage(...)`，不用动 |
+| `source/` | Figma 导出原件（SVG / Lottie），只读 |
+| `assets/` | 从原件提取出的数据（JSON），由 `tools/figma/*.py` 生成 |
+
+## 硬规则
+1. `render(t)` 必须是纯函数：随机用 `rng(seed)` 在创建时算好，**禁止** `Math.random()` / `Date.now()`。这样导出与预览逐帧一致。
+2. 片长用 `finish()` 占位，**不要** `tl.duration(x)`（会改 timeScale，整片被压缩）。
+3. 每次 `ctx.save()` 里改了 `globalAlpha` 都要在下一个绘制前重置，否则后面整片发白。
+4. Figma 原件优先：能从 SVG 原样提取的不重画；位图层（Lottie 导出常见）换成矢量。
+
+## 环境
+Node ≥ 20 · pnpm · macOS Chrome（`CHROME_PATH` 可覆盖）。不需要 ffmpeg。
+Figma 读取：Figma 桌面版开启 Dev Mode MCP（`.mcp.json` 已配置 `http://127.0.0.1:3845/mcp`）。
