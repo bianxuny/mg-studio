@@ -1,5 +1,5 @@
 // 分子目标形状：用户 Figma 分子 SVG（assets/molecule.json）
-//  · 化学键（细长四边形）→ 由花瓣铺满：沿键方向排布，鱼鳞般重叠
+//  · 化学键（细长四边形）→ 由小而密的花瓣组成：沿键方向，带离散与不透明度层次（浮动感）
 //  · 元素符号（Br / F / N / O / + / −）→ 保留原稿矢量，成形后淡入
 //  碳骨架原色 #343A3F → 换成花瓣蓝；杂原子键保留 IBM 色（F 青 / Br 紫 / N 蓝 / O 红）
 import MOL from './assets/molecule.json';
@@ -39,31 +39,34 @@ export function loadMolecule({ count = 700, seed = 3 } = {}) {
     return { ...it, pts, ang, cx: mx, cy: my, area: Math.max(1, pts.length) };
   });
 
-  // 花瓣数按面积分配，挑互相不太挤的点
+  // 花瓣数按面积分配：小而密；一部分沿键附近离散漂开（越远越淡越小），营造浮动、不那么「具体」的感觉
   const total = bonds.reduce((a, b) => a + b.area, 0);
   const targets = [];
   for (const b of bonds) {
-    const n = Math.max(2, Math.round((count * b.area) / total));
-    const pool = b.pts.slice().sort(() => r() - 0.5), picked = [];
-    const minD = 0.55;
-    for (const p of pool) {
-      if (picked.length >= n) break;
-      if (picked.every(q => (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 > minD * minD)) picked.push(p);
-    }
-    for (const [px, py] of picked) {
+    const n = Math.max(3, Math.round((count * b.area) / total));
+    const nx = -Math.sin(b.ang), ny = Math.cos(b.ang);           // 键的法线方向
+    for (let i = 0; i < n; i++) {
+      const [px, py] = b.pts[Math.floor(r() * b.pts.length)];
+      // 离散：70% 贴着键（小抖动），25% 稍微漂开，5% 远一点的游离花瓣
+      const v = r(), spread = v < 0.7 ? 0.35 : v < 0.95 ? 1.4 : 3.2;
+      const off = gauss(r) * spread, along = gauss(r) * spread * 0.5;
+      const dist = Math.abs(off) / 3.2;
       targets.push({
-        x: px, y: py,
-        // 花瓣沿键方向（再转 90°：花瓣「朝上」是 -y）+ 交错的鱼鳞倾角
-        angle: b.ang + Math.PI / 2 + (r() < 0.5 ? 1 : -1) * (0.35 + r() * 0.25) + gauss(r) * 0.08,
+        x: px + nx * off + Math.cos(b.ang) * along, y: py + ny * off + Math.sin(b.ang) * along,
+        angle: b.ang + Math.PI / 2 + (r() < 0.5 ? 1 : -1) * (0.3 + r() * 0.4) + gauss(r) * 0.25,
         color: b.fill === CARBON ? null : b.fill,   // null = 用花瓣蓝
+        // 不透明度层次：贴键的实、漂开的虚；再叠一层随机前后景
+        alpha: Math.max(0.12, (v < 0.7 ? 0.55 + r() * 0.45 : v < 0.95 ? 0.3 + r() * 0.35 : 0.12 + r() * 0.2) * (1 - 0.3 * dist)),
+        size: (v < 0.7 ? 0.8 + r() * 0.4 : 0.55 + r() * 0.4),
+        flip: 0.35 + r() * 0.65, ph: r() * Math.PI * 2, z: r(),
         bond: b,
       });
     }
   }
+  targets.sort((a, b) => a.alpha - b.alpha);   // 淡的先画（在后面），实的后画（在前面）
   const labels = items.filter(i => i.label);
-  // 分子中心（用于屏幕定位）
-  const all = targets.concat(labels.map(l => ({ x: 0, y: 0 })).slice(0, 0));
+  // 分子包围盒（含元素符号）→ 用于和花园宽度对齐
   const xs = targets.map(t => t.x), ys = targets.map(t => t.y);
-  const center = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
-  return { targets, labels, center, viewBox: [vw, vh] };
+  const bbox = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  return { targets, labels, bbox, center: [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2], viewBox: [vw, vh] };
 }
