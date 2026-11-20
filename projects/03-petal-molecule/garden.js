@@ -42,9 +42,11 @@ export function layoutGarden() {
   }).sort((a, b) => (a.X + a.Z) - (b.X + b.Z));   // 远 → 近
 }
 
-// 画一朵：head = 花头显示比例（0 = 花瓣已被吹走），green = 茎叶不透明度，sway = 倾斜角（度）
-export function drawFlower(c, fl, iso, u, { head = 1, green = 1, sway = 0 } = {}) {
-  if (head <= 0.004 && green <= 0.004) return;
+// 画一朵：head = 花头不透明度（0 = 外层花瓣已被吹走），bud = 残留花苞的大小（0–1），green = 茎叶不透明度，sway = 倾斜角（度）
+// 外层花瓣吹走后，茎顶留一个小花苞（郁金香花苞形 o=0，深一级色阶）—— 让人还认得出是郁金香
+export const BUD = { scale: 0.75, tone: -1 };
+export function drawFlower(c, fl, iso, u, { head = 1, bud = 0, green = 1, sway = 0 } = {}) {
+  if (head <= 0.004 && green <= 0.004 && bud <= 0.004) return;
   const sh = shape(fl.o, fl.bend, fl.stem, fl.tone), [gx, gy] = sh.ground;
   const [x, y] = iso(fl.X, 0, fl.Z), k = GARDEN.flowerScale * u * fl.s;
   c.save(); c.translate(x, y); c.rotate(sway * DEG); c.scale(k, k); c.translate(-gx, -gy);
@@ -56,6 +58,15 @@ export function drawFlower(c, fl, iso, u, { head = 1, green = 1, sway = 0 } = {}
     }
   };
   for (const g of ['leafL', 'stem', 'leafR']) fill(g, green);
+  if (bud > 0.004) {   // 残留花苞：与花头同一底点（局部原点 = 花托），缩放后画花苞形
+    const b = shape(0, fl.bend, fl.stem, BUD.tone);
+    c.save(); c.scale(BUD.scale * bud, BUD.scale * bud);
+    for (const g of ['back', 'sideL', 'sideR', 'front']) for (const p of b.groups[g] || []) {
+      if (p.stroke) continue;
+      c.globalAlpha = green; c.fillStyle = p.fill; c.fill(p.path);   // 外圈半透明时跟随茎叶透明度
+    }
+    c.restore();
+  }
   for (const g of ['inner', 'back', 'sideL', 'sideR', 'front']) fill(g, head);
   c.restore(); c.globalAlpha = 1;
 }

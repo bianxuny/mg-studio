@@ -8,7 +8,8 @@ import MOL from './assets/molecule.json';
 
 const flowers = layoutGarden();
 const mol = loadMolecule({ count: 2400 });
-const LABEL_ALPHA = 0.55;   // 元素符号：淡一些，不抢花瓣
+const MOL_WIDTH = 0.68;     // 分子宽度 = 茎叶区宽度 × 0.68
+const MOL_OVERLAP = 10;     // 分子底部压进后排茎叶的深度（设计单位）
 console.log('[preview] flowers', flowers.length, 'petal targets', mol.targets.length, 'labels', mol.labels.length);
 
 function stage(canvas) {
@@ -20,18 +21,17 @@ function stage(canvas) {
 }
 function garden(ctx, iso, u, opts) {
   const inner = flowers.filter(f => f.band < 0), ring = flowers.filter(f => f.band >= 0);
+  // 外圈半透明：茎叶、花头、残留花苞一起降透明度
   for (const f of ring) drawFlower(ctx, f, iso, u, { ...opts, green: opts.green * GARDEN.outerAlpha[f.band], head: opts.head * GARDEN.outerAlpha[f.band] });
   for (const f of inner) drawFlower(ctx, f, iso, u, opts);
 }
-// 分子定位：宽度 = 花园内区（茎叶区域）在屏幕上的宽度；默认悬在茎叶顶端上方，
-// 画面放不下时整体下沉，底部浮在后排茎叶之上（顶部留 6% 边距）
-function molPlacement(iso, u, H = 1244) {
+// 分子定位：宽度 = 茎叶区宽度 × MOL_WIDTH，居中；底部压进后排茎叶（交叠）
+function molPlacement(iso, u) {
   const L = GARDEN.inner, [xl] = iso(-L, 0, L), [xr] = iso(L, 0, -L), [, yTop] = iso(-L, 0, -L);
-  const stemTop = yTop - 12 * u;                          // 最远一排花的茎顶
-  const [x0, y0, x1, y1] = mol.bbox, s = (xr - xl) / (x1 - x0);
-  const labelPad = 6 * s;                                 // 元素符号比花瓣包围盒多出的高度
-  const bottom = Math.max(stemTop - 4 * u, H * 0.06 + labelPad + (y1 - y0) * s);
-  return { s, toS: (x, y) => [xl + (x - x0) * s, bottom - (y1 - y) * s] };
+  const stemTop = yTop - 12 * u, [x0, y0, x1, y1] = mol.bbox;
+  const s = ((xr - xl) * MOL_WIDTH) / (x1 - x0), left = (xl + xr) / 2 - ((x1 - x0) * s) / 2;
+  const bottom = stemTop + MOL_OVERLAP * u;
+  return { s, toS: (x, y) => [left + (x - x0) * s, bottom - (y1 - y) * s] };
 }
 function molecule(ctx, { s, toS }, t = 0) {
   for (const p of mol.targets) {
@@ -40,10 +40,6 @@ function molecule(ctx, { s, toS }, t = 0) {
     const tones = p.color ? petalTones(p.color) : PETAL_BLUES[Math.floor(p.z * PETAL_BLUES.length)];
     drawPetal(ctx, x, y + bob, 0.75 * s * p.size, p.angle, p.flip, tones, p.alpha);
   }
-  const [ox, oy] = toS(0, 0), [x1] = toS(1, 0);
-  ctx.save(); ctx.setTransform(x1 - ox, 0, 0, x1 - ox, ox, oy); ctx.globalAlpha = LABEL_ALPHA;
-  for (const l of mol.labels) { ctx.fillStyle = l.fill; ctx.fill(l.path); }
-  ctx.restore(); ctx.globalAlpha = 1;
 }
 
 // 起点：满园
@@ -51,7 +47,7 @@ function molecule(ctx, { s, toS }, t = 0) {
 // 过程示意：花头被吹走，茎叶保留；小花瓣在空中离散回旋
 {
   const { ctx, W, H, iso, u } = stage(document.getElementById('mid'));
-  garden(ctx, iso, u, { head: 0, green: 1 });
+  garden(ctx, iso, u, { head: 0, bud: 1, green: 1 });
   const r = rng(21);
   for (let i = 0; i < 1800; i++) {
     const a = r() * TAU, rad = Math.pow(r(), 0.7);
@@ -60,18 +56,22 @@ function molecule(ctx, { s, toS }, t = 0) {
   }
 }
 // 终点：茎叶保留，分子悬在茎叶上方、与茎叶同宽
-{ const { ctx, iso, u } = stage(document.getElementById('end')); garden(ctx, iso, u, { head: 0, green: 1 }); molecule(ctx, molPlacement(iso, u)); }
+{ const { ctx, iso, u } = stage(document.getElementById('end')); garden(ctx, iso, u, { head: 0, bud: 1, green: 1 }); molecule(ctx, molPlacement(iso, u)); }
 // 分子局部放大
 {
   const c = document.getElementById('zoom'), ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
   const s = 34, toS = (x, y) => [c.width * 0.5 + (x - 52) * s, c.height * 0.5 + (y - 44) * s];
   molecule(ctx, { s, toS });
 }
-// 单片花瓣：正面 / 侧翻 / 背面 × 配色 × 不透明度
+// 残留花苞：同一朵花，花瓣吹走前 / 后（放大）
 {
-  const c = document.getElementById('petals'), ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-  const rows = [PETAL_BLUES[0], PETAL_BLUES[3], petalTones('#009D9A'), petalTones('#8A3FFC'), petalTones('#DA1E28')];
-  rows.forEach((tn, i) => [1, 0.35, -1].forEach((f, j) => drawPetal(ctx, 260 + j * 280, 130 + i * 205, 150, 0.25, f, tn, [1, 0.6, 0.3][j])));
+  const c = document.getElementById('bud'), ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  const at = (cx, cy) => () => [cx, cy, 0], U = 1244 / 190 * 4.6;
+  const f = flowers.find(f => f.band < 0 && f.o === 1 && Math.abs(f.bend) < 0.3);
+  drawFlower(ctx, f, at(330, 900), U, { head: 1, green: 1 });
+  drawFlower(ctx, f, at(750, 900), U, { head: 0, bud: 1, green: 1 });
+  ctx.fillStyle = '#697077'; ctx.font = '30px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText('吹走前', 330, 980); ctx.fillText('吹走后（留花苞）', 750, 980);
 }
 // 原稿
 {
