@@ -52,6 +52,7 @@ export function loadMolecule({ count = 700, seed = 3 } = {}) {
       const off = gauss(r) * spread, along = gauss(r) * spread * 0.5;
       const dist = Math.abs(off) / 3.2;
       targets.push({
+        bx: px, by: py,   // 键上的落点（收紧时向这里靠）
         x: px + nx * off + Math.cos(b.ang) * along, y: py + ny * off + Math.sin(b.ang) * along,
         angle: b.ang + Math.PI / 2 + (r() < 0.5 ? 1 : -1) * (0.3 + r() * 0.4) + gauss(r) * 0.25,
         color: b.fill === CARBON ? null : b.fill,   // null = 用花瓣蓝
