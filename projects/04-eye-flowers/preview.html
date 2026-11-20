@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>乱花渐欲迷人眼 · 静态确认</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #F2F4F8; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 28px 16px 48px; }
+    h2 { font-size: 15px; font-weight: 600; margin: 0 auto 10px; max-width: 1100px; }
+    p.note { font-size: 13px; color: #697077; margin: 0 auto 14px; max-width: 1100px; }
+    .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; max-width: 1100px; margin: 0 auto 28px; }
+    .row.two { grid-template-columns: repeat(2, 1fr); }
+    .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 8px rgba(54,64,77,.08); overflow: hidden; }
+    .card canvas { width: 100%; height: auto; display: block; }
+    .card b { display: block; font-size: 13px; font-weight: 600; padding: 10px 12px 12px; }
+    .card i { font-style: normal; color: #697077; font-weight: 400; margin-left: 6px; }
+    @media (max-width: 760px) { .row, .row.two { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h2>① 终点：花瓣组成的单只人眼（实际画幅 1080×1244）</h2>
+  <p class="note">杏仁形眼眶 · 上眼睑粗、下眼睑细 · 淡淡的眼褶弧 · 虹膜由放射状花瓣组成（蓝为主，少量绿）· 瞳孔深蓝更密 · 一点高光 · 上睫毛长而向外上方扫、下睫毛短而稀 · 周围有少量游离花瓣。全部是小而密、分层不透明度的花瓣。</p>
+  <div class="row">
+    <div class="card"><canvas id="start" width="1080" height="1244"></canvas><b>起点<i>满园（沿用 03）</i></b></div>
+    <div class="card"><canvas id="mid" width="1080" height="1244"></canvas><b>过程示意<i>乱花：漫天花瓣迷眼</i></b></div>
+    <div class="card"><canvas id="end" width="1080" height="1244"></canvas><b>终点<i>花瓣成眼，花园淡下去</i></b></div>
+  </div>
+  <h2>② 眼睛放大 · 睁眼度（睁开 / 半睁 / 闭合）</h2>
+  <div class="row">
+    <div class="card"><canvas id="e1" width="1080" height="800"></canvas><b>睁开<i>lid = 1</i></b></div>
+    <div class="card"><canvas id="e2" width="1080" height="800"></canvas><b>半睁<i>lid = 0.5</i></b></div>
+    <div class="card"><canvas id="e3" width="1080" height="800"></canvas><b>闭合<i>lid = 0 · 睫毛垂下</i></b></div>
+  </div>
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>

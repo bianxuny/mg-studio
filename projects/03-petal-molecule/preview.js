@@ -1,8 +1,8 @@
 import { createIso, drawIsoGrid } from '../../core/iso.js';
 import { PALETTE as P } from '../../core/palette.js';
 import { rng, TAU, gauss } from '../../core/math.js';
-import { layoutGarden, drawFlower, GARDEN } from './garden.js';
-import { drawPetal, petalTones, PETAL_BLUES } from './petal.js';
+import { layoutGarden, drawFlower, GARDEN } from '../../core/elements/garden.js';
+import { drawPetal, petalTones, PETAL_BLUES } from '../../core/elements/petal.js';
 import { loadMolecule } from './molecule.js';
 import MOL from './assets/molecule.json';
 

@@ -1,7 +1,7 @@
 // 花园：与 02-tulip-garden 相同的布局与郁金香（内方区密不透明 · 外圈疏半透明），去掉脚印
 // 这里只负责「位置 + 画一朵花」，花头/茎叶可分别控制，供吹散动画使用
-import { rng, clamp, lerp, TAU, DEG } from '../../core/math.js';
-import { tulipShapes } from '../../core/elements/tulip.js';
+import { rng, clamp, lerp, TAU, DEG } from '../math.js';
+import { tulipShapes } from './tulip.js';
 
 export const GARDEN = { inner: 31, outer: 46, innerGap: 2.5, outerGap: [6.5, 10], outerAlpha: [0.55, 0.38, 0.22], flowerScale: 0.42 };
 

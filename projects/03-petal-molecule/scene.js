@@ -4,8 +4,8 @@ import { ACTS, WIND } from './timeline.js';
 import { rng, clamp, lerp, ss, inOut, TAU } from '../../core/math.js';
 import { createIso, drawIsoGrid } from '../../core/iso.js';
 import { PALETTE as P } from '../../core/palette.js';
-import { layoutGarden, drawFlower, shape, GARDEN } from './garden.js';
-import { drawPetal, petalTones, PETAL_BLUES } from './petal.js';
+import { layoutGarden, drawFlower, shape, GARDEN } from '../../core/elements/garden.js';
+import { drawPetal, petalTones, PETAL_BLUES } from '../../core/elements/petal.js';
 import { loadMolecule } from './molecule.js';
 
 export const CONFIG = {

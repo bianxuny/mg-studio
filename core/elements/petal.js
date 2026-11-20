@@ -1,6 +1,6 @@
 // 单片郁金香花瓣：2.5D 分面（左亮右暗，与 core/elements/tulip.js 同一套光影）
 // flip ∈ [-1, 1]：绕自身长轴翻转（cos 值），用于漫天飞舞时的翻滚；翻到背面时亮暗面互换
-import { lerp } from '../../core/math.js';
+import { lerp } from '../math.js';
 
 export const PETAL_BLUES = [
   { hi: '#A6C8FF', lo: '#4589FF' },
