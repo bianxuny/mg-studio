@@ -1,5 +1,5 @@
 // 导出 MP4：逐帧确定性渲染 → WebCodecs H.264 → MP4，自动编号不覆盖旧版本
-// 用法：pnpm export --project digital-sea [--format card|wide|square|story]
+// 用法：pnpm export --project 01-digital-sea [--format card|wide|square|story]
 import fs from 'node:fs';
 import path from 'node:path';
 import { args, projectDir, withServer, withPage, ROOT } from './lib/common.mjs';

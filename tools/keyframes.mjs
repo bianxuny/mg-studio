@@ -1,5 +1,5 @@
 // 关键帧总览：在指定时刻逐帧渲染，拼成一张带时间标注的联系表（评审节奏用）
-// 用法：pnpm frames --project digital-sea 0.5 3 6 9 12 14.5 [--cols 6] [--format card]
+// 用法：pnpm frames --project 01-digital-sea 0.5 3 6 9 12 14.5 [--cols 6] [--format card]
 //       不给时刻 → 自动按 ACTS 每幕取 2 帧
 import path from 'node:path';
 import { args, projectDir, withServer, withPage, save, ROOT } from './lib/common.mjs';

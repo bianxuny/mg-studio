@@ -1,12 +1,14 @@
-// 新建动画项目：从 projects/_template 复制
-// 用法：pnpm new <文件夹名> [--title "中文标题"]
+// 新建动画项目：从 projects/_template 复制，自动加两位编号前缀（按创作顺序排列）
+// 用法：pnpm new <英文短名> [--title "中文标题"]     例：pnpm new step-lookback --title "一步一回首" → projects/03-step-lookback
 import fs from 'node:fs';
 import path from 'node:path';
 import { args, ROOT } from './lib/common.mjs';
 
-const a = args(); const name = a._[0];
-if (!name || !/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error('用法：pnpm new <文件夹名，小写英文和连字符> [--title "中文标题"]');
-const title = typeof a.title === 'string' ? a.title : name;
+const a = args(); const short = a._[0];
+if (!short || !/^[a-z][a-z0-9-]*$/.test(short)) throw new Error('用法：pnpm new <英文短名，小写英文和连字符> [--title "中文标题"]');
+const used = fs.readdirSync(path.join(ROOT, 'projects')).map(d => d.match(/^(\d{2})-/)?.[1]).filter(Boolean).map(Number);
+const name = `${String((used.length ? Math.max(...used) : 0) + 1).padStart(2, '0')}-${short}`;
+const title = typeof a.title === 'string' ? a.title : short;
 const src = path.join(ROOT, 'projects', '_template'), dst = path.join(ROOT, 'projects', name);
 if (fs.existsSync(dst)) throw new Error(`projects/${name} 已存在`);
 

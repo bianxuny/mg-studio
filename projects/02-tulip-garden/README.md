@@ -1,11 +1,11 @@
-# 郁金香花园（tulip-garden）
+# 郁金香花园（02-tulip-garden）· 已定稿
 
 > 《坠入数字海》结尾的花园，单独成一个 5s 场景。
 
 ## 简报
 - **一句话故事**：风吹过郁金香花海，随后一步一个脚印地走进去
-- **时长 / 画幅**：8s · card 1080×1244（同 digital-sea）
-- **素材**：脚印 `source/一步一脚印（用户原稿）.svg` → `assets/footprints.json`；郁金香 `core/elements/tulip.js`（与 digital-sea 共用）；花园布局同 digital-sea 定稿（内方区密 / 外圈疏 + 半透明）
+- **时长 / 画幅**：8s · card 1080×1244（同 01-digital-sea）
+- **素材**：脚印 `source/一步一脚印（用户原稿）.svg` → `assets/footprints.json`；郁金香 `core/elements/tulip.js`（与 01-digital-sea 共用）；花园布局同 01-digital-sea 定稿（内方区密 / 外圈疏 + 半透明）
 - **风格约束**：沿用 `docs/design-system.md`，无文字
 
 ## 分镜（8s）
