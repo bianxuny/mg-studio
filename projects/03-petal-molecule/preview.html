@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>花瓣成分子 · 静态确认</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #F2F4F8; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 28px 16px 48px; }
+    h2 { font-size: 15px; font-weight: 600; margin: 0 auto 10px; max-width: 1100px; }
+    p.note { font-size: 13px; color: #697077; margin: 0 auto 14px; max-width: 1100px; }
+    .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; max-width: 1100px; margin: 0 auto 28px; }
+    .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 8px rgba(54,64,77,.08); overflow: hidden; }
+    .card canvas { width: 100%; height: auto; display: block; }
+    .card b { display: block; font-size: 13px; font-weight: 600; padding: 10px 12px 12px; }
+    .card i { font-style: normal; color: #697077; font-weight: 400; margin-left: 6px; }
+    @media (max-width: 760px) { .row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h2>① 起点 · 终点（实际画幅 1080×1244）</h2>
+  <p class="note">起点沿用 02 的满园；终点：茎叶已退去，花瓣在空中拼成你的分子。碳骨架用花瓣蓝，F / Br / N / O 键保留 IBM 色，元素符号保留原稿矢量。</p>
+  <div class="row">
+    <div class="card"><canvas id="start" width="1080" height="1244"></canvas><b>起点<i>满园（0s）</i></b></div>
+    <div class="card"><canvas id="mid" width="1080" height="1244"></canvas><b>过程示意<i>漫天飞舞（中段）</i></b></div>
+    <div class="card"><canvas id="end" width="1080" height="1244"></canvas><b>终点<i>花瓣成分子</i></b></div>
+  </div>
+  <h2>② 放大细节</h2>
+  <div class="row">
+    <div class="card"><canvas id="zoom" width="1080" height="1080"></canvas><b>分子局部<i>花瓣沿键方向鱼鳞排布</i></b></div>
+    <div class="card"><canvas id="petals" width="1080" height="1080"></canvas><b>单片花瓣<i>翻滚三态 + 配色</i></b></div>
+    <div class="card"><canvas id="orig" width="1080" height="1080"></canvas><b>原稿<i>molecule shape.svg</i></b></div>
+  </div>
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>
