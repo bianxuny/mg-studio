@@ -1,10 +1,10 @@
 // 郁金香花园 —— 画面层（沿用《坠入数字海》定稿的花园：内方区茂密不透明 · 外圈稀疏半透明）
-// 脚印 = 用户「一步一脚印」SVG 原件（assets/footprints.json）；初始满园，四步依次踩下，脚下的花消失、脚印显现
-import { rng, clamp, lerp, TAU, DEG, outCubic, inCubic } from '../../core/math.js';
+// 脚印 = 用户「一步一脚印」SVG 原件（assets/footprints.json）；风过花海 → 四步依次踩下，脚下的花倒伏消失、脚印显现
+import { rng, clamp, lerp, TAU, DEG, outCubic, inOut, ss } from '../../core/math.js';
 import { createIso, drawIsoGrid } from '../../core/iso.js';
 import { PALETTE as P } from '../../core/palette.js';
 import { tulipShapes } from '../../core/elements/tulip.js';
-import { ACTS, STEP } from './timeline.js';
+import { ACTS, STEP, WIND } from './timeline.js';
 import FOOT from './assets/footprints.json';
 
 export const CONFIG = {
@@ -95,31 +95,51 @@ export async function createScene(canvas, S, F) {
   console.log('[garden] inner', inner.length, 'ring', flowers.length - inner.length);
 
   // ── 每朵花：被哪一步踩掉（-1 = 不会）；哪些步会把它推开（距离、方向）──
+  const sideOf = (f, ft) => Math.sign(iso(f.X, 0, f.Z)[0] - iso(ft.cX, 0, ft.cZ)[0]) || 1;   // 屏幕上远离脚印的一侧
   for (const f of flowers) {
     f.foot = feet.findIndex(ft => underFoot(f.X, f.Z, ft));
-    f.gone = f.foot >= 0 ? feet[f.foot].t : Infinity;
+    if (f.foot >= 0) {
+      const ft = feet[f.foot], d = Math.hypot(f.X - ft.cX, f.Z - ft.cZ);
+      f.gone = ft.t + clamp(d / 9) * STEP.foldSpread;          // 中心先倒，边缘后倒
+      f.dir = sideOf(f, ft);
+    } else f.gone = Infinity;
     f.pushes = f.foot >= 0 ? [] : feet.map(ft => {
       const d = Math.hypot(f.X - ft.cX, f.Z - ft.cZ);
       if (d > STEP.pushRadius) return null;
-      const dir = Math.sign(iso(f.X, 0, f.Z)[0] - iso(ft.cX, 0, ft.cZ)[0]) || 1;   // 屏幕上朝远离脚印的一侧倒
-      return { t: ft.t, amp: STEP.push * (1 - d / STEP.pushRadius) * dir };
+      const k = Math.pow(1 - d / STEP.pushRadius, 0.8);
+      return { t: ft.t + d * STEP.pushWave, amp: STEP.push * k * sideOf(f, ft), pre: ft.t - STEP.anticip };
     }).filter(Boolean);
   }
+  // 风：前沿按屏幕横坐标从左扫到右；对 GSAP 的 wind 采样器二分出每朵花的到达时刻
+  const xs = flowers.map(f => iso(f.X, 0, f.Z)[0]), xMin = Math.min(...xs), xMax = Math.max(...xs), wr = rng(57);
+  flowers.forEach((f, i) => {
+    const target = (xs[i] - xMin) / (xMax - xMin);
+    let a = ACTS.风过, b = ACTS.余波;
+    for (let k = 0; k < 30; k++) { const m = (a + b) / 2; if (F.wind(m) < target) a = m; else b = m; }
+    f.tw = (a + b) / 2 + (wr() - 0.5) * 0.08;
+    f.wk = (0.8 + wr() * 0.4) * (f.ring ? 0.8 : 1);
+  });
   console.log('[steps] flowers under feet', flowers.filter(f => f.foot >= 0).length);
 
   function tulip(fl, t, c) {
     const sh = shape(fl.o, fl.bend, fl.stem, fl.tone), [gx, gy] = sh.ground;
     const [x, y] = iso(fl.X, 0, fl.Z), k = CONFIG.flowerScale * u * fl.s;
-    // 被踩：快速沉进土里（缩小 + 下压）
-    const g = clamp((t - fl.gone) / STEP.sink); if (g >= 1) return;
-    const sink = 1 - inCubic(g);
-    // 被推：脚落下的瞬间向外倒，再弹回（阻尼振动）
+    // 风过：弯腰 → 回弹 → 衰减
+    const ew = t - fl.tw;
+    const gust = ew > 0 ? WIND.lean * fl.wk * Math.exp(-ew * WIND.damp) * Math.sin(ew * WIND.spring) : 0;
+    // 被踩：向外倒伏、同时缩短沉下，最后 30% 才淡出（柔和，不是一下子没了）
+    const g = inOut(clamp((t - fl.gone) / STEP.fold)); if (g >= 1) return;
+    const fold = g * STEP.foldLean * (fl.dir || 0), alpha = 1 - ss(clamp((g - 0.7) / 0.3));
+    // 被推：落脚前微微让开（预兆）→ 波纹到达时被推开 → 一圈圈回弹
     let push = 0;
-    for (const p of fl.pushes) { const e = t - p.t; if (e > 0) push += p.amp * Math.exp(-e * 3.2) * Math.sin(e * 9 + 0.6); }
-    const sway = 0.6 * Math.sin(t * 1.3 + fl.ph) + push;
-    c.save(); c.globalAlpha = 1; c.translate(x, y); c.rotate(sway * DEG); c.scale(k * lerp(0.6, 1, sink), k * sink); c.translate(-gx, -gy);
+    for (const p of fl.pushes) {
+      push += 0.18 * p.amp * ss(clamp((t - p.pre) / STEP.anticip)) * (1 - ss(clamp((t - p.t) / 0.25)));
+      const e = t - p.t; if (e > 0) push += p.amp * Math.exp(-e * STEP.pushDamp) * Math.sin(e * STEP.pushFreq);
+    }
+    const sway = 0.6 * Math.sin(t * 1.3 + fl.ph) + gust + push + fold;
+    c.save(); c.globalAlpha = alpha; c.translate(x, y); c.rotate(sway * DEG); c.scale(k * lerp(1, 0.75, g), k * lerp(1, 0.25, g)); c.translate(-gx, -gy);
     for (const g of ['leafL', 'stem', 'leafR', 'inner', 'back', 'sideL', 'sideR', 'front']) for (const p of sh.groups[g] || []) {
-      if (p.stroke) { c.globalAlpha = p.opacity ?? 1; c.strokeStyle = p.stroke; c.lineWidth = p.width; c.lineCap = 'round'; c.stroke(p.path); c.globalAlpha = 1; }
+      if (p.stroke) { c.globalAlpha = alpha * (p.opacity ?? 1); c.strokeStyle = p.stroke; c.lineWidth = p.width; c.lineCap = 'round'; c.stroke(p.path); c.globalAlpha = alpha; }
       else { c.fillStyle = p.fill; c.fill(p.path); }
     }
     c.restore();
@@ -141,7 +161,7 @@ export async function createScene(canvas, S, F) {
     // 脚印（贴地，原件路径）
     for (const ft of feet) {
       const k = outCubic(clamp((t - ft.t - STEP.pressDelay) / STEP.press)); if (k <= 0) continue;
-      const sc = lerp(1.12, 1, k);   // 从略大压到原尺寸 = 踩实的感觉
+      const sc = lerp(1.06, 1, k);   // 从略大压到原尺寸 = 踩实的感觉（随花倒伏同步显现）
       ctx.save(); ctx.setTransform(...FOOT_M); ctx.translate(ft.sx, ft.sy); ctx.scale(sc, sc); ctx.translate(-ft.sx, -ft.sy);
       ctx.globalAlpha = CONFIG.footAlpha * k; ctx.fillStyle = CONFIG.footColor;
       for (const p of ft.paths) ctx.fill(p);
