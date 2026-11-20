@@ -3,7 +3,7 @@
 | 脚本 | 做什么 | 用法 |
 |---|---|---|
 | `mcp.py` | 直连本地 Figma Dev Mode MCP（绕过工具输出截断，拿完整数据） | `python3 -I mcp.py get_design_context '{"nodeId":"584:101323","forceCode":true}' out.json` |
-| `extract-pill.py` | 从画板 SVG 拆出胶囊左右两半 + 800 个 0/1 原始字形 → `pill.json` | `python3 -I tools/figma/extract-pill.py projects/01-digital-sea/source/frame-584-101323.svg projects/01-digital-sea/assets/pill.json` |
+| `extract-pill.py` | 从画板 SVG 拆出胶囊左右两半 + 800 个 0/1 原始字形 → `pill.json` | `python3 -I tools/figma/extract-pill.py projects/01-digital-sea/source/frame-584-101323.svg core/assets/pill.json` |
 | `extract-tulip.py` | 郁金香 SVG 按图层拆成 `[[d, fill], …]` | 同上格式 |
 | `cut-capsule-svgs.py` | Lottie 里被栅格化成 1× 小 PNG 的图层 → 从 SVG 原件裁出同尺寸矢量替换 | 见文件头注释 |
 | `svgbounds.py` | SVG 路径包围盒（含三次贝塞尔极值），供上面脚本用 | — |

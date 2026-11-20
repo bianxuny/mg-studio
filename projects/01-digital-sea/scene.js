@@ -1,6 +1,6 @@
 // 《坠入数字海》画面层 —— 只负责「画什么」；段落时刻与缓动见 timeline.js
 // 固定等距机位 + 极轻推镜 · 胶囊 = Figma SVG 原件（pill.json）· 郁金香 = 代码重绘（tulip-shapes.js）· 无文字
-import PILL from './assets/pill.json';
+import PILL from '../../core/assets/pill.json';
 import { ACTS, FALL } from './timeline.js';
 import { tulipShapes } from '../../core/elements/tulip.js';
 

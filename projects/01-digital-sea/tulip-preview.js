@@ -1,5 +1,5 @@
 import { drawTulip, tulipShapes, TULIP_COLORS } from '../../core/elements/tulip.js';
-import PILL from './assets/pill.json';
+import PILL from '../../core/assets/pill.json';
 
 // ① 三种形态（放大）
 [0, 0.5, 1].forEach((o, i) => {
