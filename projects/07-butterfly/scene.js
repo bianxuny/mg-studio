@@ -20,10 +20,14 @@ export const CONFIG = {
   bank: 0.55,               // 转弯时身体向内倾斜的上限
   flapHz: [1.0, 3.0, 0.5],  // 振翅频率：刚成形 → 飞行 → 停落
   morph: 0.9,               // 幻化的总时长（内圈先变、外圈后变）
-  // 路径：world 局部坐标 (x 屏幕向右, y 向上, z 朝向镜头)，单位 = 地面格子单位；从屏幕外飘进，落到药丸上沿
+  // 路径：world 局部坐标 (x 屏幕向右, y 向上, z 朝向镜头)，单位 = 地面格子单位。
+  // 花瓣沿一条向内收的弧线从屏幕外飘进来 → 幻化成蝶 → 并入绕药丸的轨道（一顺一逆，一前一后穿插）→ 收小落到药丸上沿
+  flyR: 1.45,               // 轨道半径（屏幕上 × 药丸半长）
+  flyH: 0.85,               // 轨道高度（× 药丸半长）
+  omega: [0.3, 2.3],        // 角速度（rad/s）：刚飘进来时慢（让幻化发生在靠近入口的一侧）→ 绕药丸时快
   actors: [
-    { side: -1, face: 1,  tStart: 0.4, tMorph: 2.2, tLand: 6.4, landX: -8.2, scale: 1.0,  seed: 77,  zAmp: 9,  zF: 1.2, zPh: 0.6, yAmp: 4.2, yF: 1.7, yPh: 0.4 },
-    { side: 1,  face: -1, tStart: 0.8, tMorph: 2.6, tLand: 7.0, landX: 9.2,  scale: 0.92, seed: 191, zAmp: 9,  zF: 1.1, zPh: 3.5, yAmp: 4.5, yF: 1.5, yPh: 2.0 },
+    { side: -1, face: 1,  dir: 1,  th0: 168, tStart: 0.3, tMorph: 1.6, tLand: 8.6, landX: -8.2, scale: 1.0,  seed: 77,  rMul: 1.0,  hOff: 3,  wMul: 1.0,  rPh: 0.8, yPh: 1.0 },
+    { side: 1,  face: -1, dir: -1, th0: 12,  tStart: 0.6, tMorph: 1.9, tLand: 9.2, landX: 9.2,  scale: 0.92, seed: 191, rMul: 0.84, hOff: -2, wMul: 0.93, rPh: 2.4, yPh: 3.3 },
   ],
 };
 
@@ -49,35 +53,39 @@ export async function createScene(canvas) {
 
   function makeActor(cfg, ai) {
     const land = project({ t: cfg.landX, y: CAPSULE.r, z: 0, nt: 0, ny: 1, nz: 0 }, C, k);
-    const Lx = (land.x - C[0]) / (K15 * u), Ly = (C[1] - (land.y + 0.6 * u)) / u, Sx = cfg.side * 80, Sy = 17;
+    const Ly = (C[1] - (land.y + 0.6 * u)) / u, Rs = 72, Sy = 10;
     const EX = [R2, 0, -R2], EZ = [R2, 0, R2], faceV = [EX[0] * cfg.face, 0, EX[2] * cfg.face];
-    const T0 = cfg.tStart, T1 = cfg.tLand, tf = cfg.tMorph + 0.9;
+    const T0 = cfg.tStart, T1 = cfg.tLand, tf = cfg.tMorph + 0.9, K0 = T1 - 1.9;
+    const Rw0 = (CONFIG.flyR * half) / (K15 * u), H0 = (CONFIG.flyH * half) / u, R0 = Rw0 * cfg.rMul;
     const toW = ([x, y, z]) => [EX[0] * x + EZ[0] * z, y, EX[2] * x + EZ[2] * z];
     const toScreen = ([x, y, z]) => iso(R2 * (x + z), 36 + y, R2 * (z - x));
+    const klOf = t => clamp((t - K0) / 1.9);                                  // 落下进度
 
-    // 平滑曲线：先快后慢地飘向落点，叠加高低起伏与前后穿插（幅度随接近落点衰减）
-    const uOf = t => clamp((t - T0) / (T1 - T0));
-    const pos = t => {
-      const uu = uOf(t), p = 1 - Math.pow(1 - uu, 1.7);
-      return [lerp(Sx, Lx, p),
-        Ly + (Sy - Ly) * Math.pow(1 - p, 1.3) + cfg.yAmp * Math.sin(TAU * cfg.yF * uu + cfg.yPh) * Math.pow(1 - uu, 0.9),
-        cfg.zAmp * Math.sin(TAU * cfg.zF * uu + cfg.zPh) * Math.pow(1 - uu, 0.7)];
-    };
-    const anchor = t => { const P0 = pos(t), uu = uOf(t), [sx, sy] = toScreen(P0), tl = sm((uu - 0.82) / 0.18);
-      return { x: lerp(sx, land.x, tl), y: lerp(sy, land.y + 0.6 * u, tl), front: uu > 0.9 ? true : P0[2] > 0 }; };
-
-    // 振翅相位表
-    const DT = 1 / 240, phase = [0];
+    // 角位置 / 振翅相位表（逐帧确定性）。dir = +1 顺时针、−1 逆时针
+    const DT = 1 / 240, phase = [0], theta = [cfg.th0 * DEG];
     const hz = t => (t < T1 - 1.6 ? lerp(CONFIG.flapHz[0], CONFIG.flapHz[1], sm((t - tf) / 0.8)) : lerp(CONFIG.flapHz[1], CONFIG.flapHz[2], sm((t - (T1 - 1.6)) / 1.8)));
-    for (let t = 0; t < A.结束 + 0.2; t += DT) phase.push(phase[phase.length - 1] + TAU * hz(t) * DT);
-    const phaseAt = t => { const i = clamp(t / DT, 0, phase.length - 2), a = Math.floor(i); return lerp(phase[a], phase[a + 1], i - a); };
+    const omega = t => lerp(CONFIG.omega[0], CONFIG.omega[1], sm((t - 2.2) / 1.8)) * cfg.wMul * (1 - 0.35 * sm((t - K0) / 1.9));
+    for (let t = 0; t < A.结束 + 0.2; t += DT) { phase.push(phase[phase.length - 1] + TAU * hz(t) * DT); theta.push(theta[theta.length - 1] + cfg.dir * omega(t) * DT); }
+    const tab = (arr, t) => { const i = clamp(t / DT, 0, arr.length - 2), a = Math.floor(i); return lerp(arr[a], arr[a + 1], i - a); };
+    const phaseAt = t => tab(phase, t);
+
+    // 路径：外圈弧线向内收 → 绕药丸（半径、高度、速度各自起伏，两只错开）→ 收小落点
+    const pos = t => {
+      const th = tab(theta, t), kl = klOf(t), en = 1 - sm((t - T0) / 3.4);
+      const R = (R0 * (1 + 0.15 * Math.sin(cfg.dir * th + cfg.rPh)) + (Rs - R0) * Math.pow(en, 1.2)) * (1 - 0.55 * sm(kl));
+      const orbitY = H0 + cfg.hOff + 5 * Math.sin(0.8 * th + cfg.yPh);
+      return [R * Math.cos(th), lerp(lerp(orbitY, Sy, Math.pow(en, 1.3)), Ly, sm(kl)), R * Math.sin(th)];
+    };
+    const anchor = t => { const P0 = pos(t), kl = klOf(t), [sx, sy] = toScreen(P0), tl = sm((kl - 0.4) / 0.6);
+      return { x: lerp(sx, land.x, tl), y: lerp(sy, land.y + 0.6 * u, tl), front: kl > 0.5 ? true : P0[2] > 0, z: P0[2] }; };
+
     const wingAlpha = t => {
       const mid = lerp(lerp(62, 38, sm((t - cfg.tMorph - 0.5) / 1.0)), 80, sm((t - (T1 - 1.4)) / 1.4));
       const amp = lerp(lerp(0, 34, sm((t - tf) / 0.9)), 5, sm((t - (T1 - 1.2)) / 1.4)) * (0.72 + 0.28 * Math.cos(t * 2.1 + ai) ** 2);   // 带滑翔
       return clamp(mid + amp * Math.sin(phaseAt(t)), 2, 88) * DEG;
     };
     function pose(t) {
-      const d = 0.08, uu = uOf(t), P0 = pos(t), Pa = pos(t + d), Pb = pos(t - d), turn = sm((uu - 0.78) / 0.22);
+      const d = 0.08, kl = klOf(t), P0 = pos(t), Pa = pos(t + d), Pb = pos(t - d), turn = sm((kl - 0.4) / 0.6);
       const vel = toW([(Pa[0] - Pb[0]) / (2 * d), (Pa[1] - Pb[1]) / (2 * d), (Pa[2] - Pb[2]) / (2 * d)]);
       const acc = toW([(Pa[0] - 2 * P0[0] + Pb[0]) / (d * d), (Pa[1] - 2 * P0[1] + Pb[1]) / (d * d), (Pa[2] - 2 * P0[2] + Pb[2]) / (d * d)]);
       let fwd = norm(mix3(norm([vel[0] + faceV[0] * 0.8, vel[1], vel[2] + faceV[2] * 0.8]), faceV, turn));     // 朝着飞行方向，落地时转向落地朝向
@@ -133,7 +141,7 @@ export async function createScene(canvas) {
           const bow = Math.sin(Math.PI * kg) * p.arc;                                   // 路径略微弯曲，更像被风托着重新排列
           x = lerp(x, tx, kg) + (-dy / dl) * bow; y = lerp(y, ty, kg) + (dx / dl) * bow;
           size = lerp(size, PETAL * P0.sc * it.size, kg); alpha = lerp(alpha, it.alpha * sm((t - T0) / 0.3), kg); ang = lerp(ang, q.ang, kg); flip = lerp(flip, q.flip, kg);
-          if (kg > 0.5) tones = it.tone; if (kg >= 1) key = q.depth;
+          if (kg > 0.5) tones = it.tone; if (kg >= 1) key = P0.z * 1000 + q.depth;
         } else if (ti < 0) {                                                            // 多余的花瓣：被留在身后，慢慢淡出
           alpha *= 1 - sm((tEx - 0.2 - p.fade * 0.9) / 1.0); if (alpha <= 0.004) continue;
         }
