@@ -5,10 +5,14 @@ import SVG from './assets/butterfly.json';
 import { rng, gauss, clamp, lerp, TAU } from '../../core/math.js';
 import { petalTones } from '../../core/elements/petal.js';
 
-const HUES = { in: ['#0043CE', '#0F62FE'], mid: ['#0F62FE', '#4589FF'], out: ['#4589FF', '#78A9FF', '#A6C8FF'], body: ['#002D9C', '#001D6C'] };
-const T = Object.fromEntries(Object.entries(HUES).map(([k, a]) => [k, a.map(petalTones)]));
+// 两套配色：蓝（系列蓝）/ 紫（系列紫）。由身体向外 深 → 浅
+const PAL = {
+  blue:   { in: ['#0043CE', '#0F62FE'], mid: ['#0F62FE', '#4589FF'], out: ['#4589FF', '#78A9FF', '#A6C8FF'], body: ['#002D9C', '#001D6C'] },
+  purple: { in: ['#6929C4', '#8A3FFC'], mid: ['#8A3FFC', '#A56EFF'], out: ['#A56EFF', '#BE95FF', '#D4BBFF'], body: ['#491D8B', '#31135E'] },
+};
 
-export function loadButterfly({ seed = 17, spacing = 14, drifters = 130, softEdge = 60 } = {}) {
+export function loadButterfly({ seed = 17, spacing = 14, drifters = 130, softEdge = 60, hues = 'blue' } = {}) {
+  const T = Object.fromEntries(Object.entries(PAL[hues]).map(([k, a]) => [k, a.map(petalTones)]));
   const paths = SVG.paths.map(([d]) => new Path2D(d));
   const ctx = document.createElement('canvas').getContext('2d');
   const inside = (p, x, y) => ctx.isPointInPath(p, x, y);
