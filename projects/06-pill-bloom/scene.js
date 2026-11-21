@@ -38,7 +38,7 @@ export async function createScene(canvas) {
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
   const { iso, u } = createIso(W, H, { originX: 0.5, originY: 0.7 });
-  const sprite = await loadPillSprite();
+  const sprite = await loadPillSprite({ digits: false });   // 06：药丸里不要 0/1
   const k = CONFIG.pillScale * u;                       // 每 Figma 单位像素（同 01）
   const C = iso(0, 36, 0);                              // 01 的药丸位置
   const half = (CAPSULE.Lc / 2 + CAPSULE.r) * k;        // 药丸半长（像素）
