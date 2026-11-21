@@ -24,6 +24,8 @@ core/                  所有项目共用的引擎（改这里 = 改所有项目
   iso.js               等距投影 createIso() + 网格地面 drawIsoGrid()
   math.js              rng(seed)、缓动、clamp/lerp、rgba
   sprites.js           0/1 字形与柔光缓存
+  audio/synth.js       离线合成配乐：pad / pluck / bell / glock / wind，确定性、无版权
+  elements/            可复用元素：tulip / garden / petal / pill
   palette.js           系列配色
 projects/
   _template/           新项目模板（pnpm new 复制它）
@@ -44,7 +46,8 @@ exports/               导出产物（不进 git）
 | `README.md` | 简报 + 分镜表 + 决定记录 |
 | `timeline.js` | **节奏**：`ACTS`（幕 → 秒）、`createState()`、`buildTimeline()` |
 | `scene.js` | **画面**：`createScene(canvas, S, F)` → `render(t)`，只依赖 t 与 S |
-| `main.js` / `index.html` | 一行 `mountStage(...)`，不用动 |
+| `main.js` / `index.html` | 一行 `mountStage(...)`；传 `music` 即带配乐（导出时自动加 AAC 音轨） |
+| `music.js`（可选） | 配乐乐谱：`renderScore(duration, api => …)`，按 ACTS 时刻对齐 |
 | `source/` | Figma 导出原件（SVG / Lottie），只读 |
 | `assets/` | 从原件提取出的数据（JSON），由 `tools/figma/*.py` 生成 |
 

@@ -3,6 +3,7 @@
 // 项目 main.js 只需：
 //   mountStage({ ACTS, createState, buildTimeline, createScene, title });
 // 约定：buildTimeline(S) → { tl, F }；createScene(canvas, S, F) → { render(t) }（可为 async）
+// 可选 music(duration) → Promise<AudioBuffer>：导出时作为 AAC 音轨；页面上出现「▶ 带配乐播放」
 import gsap from 'gsap';
 import { GSDevTools } from 'gsap/GSDevTools';
 import { exportMP4 } from './export.js';
@@ -21,7 +22,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #F2F4F8; c
 #mg-stage canvas { max-width: 100%; max-height: 100%; display: block; box-shadow: 0 1px 12px rgba(54,64,77,.12); }
 #mg-devtools { position: fixed; left: 0; right: 0; bottom: 0; }`;
 
-export async function mountStage({ ACTS, createState, buildTimeline, createScene, title = document.title, fonts = ['700 54px "IBM Plex Mono"'] }) {
+export async function mountStage({ ACTS, createState, buildTimeline, createScene, music = null, title = document.title, fonts = ['700 54px "IBM Plex Mono"'] }) {
   const params = new URLSearchParams(location.search);
   const format = FORMATS[params.get('format')] ? params.get('format') : 'card';
   const [W, H] = FORMATS[format];
@@ -32,6 +33,7 @@ export async function mountStage({ ACTS, createState, buildTimeline, createScene
       <span>幕</span><select id="mg-act"><option value="">全片</option></select>
       <span>画幅</span><select id="mg-format">${Object.entries(FORMATS).map(([k, [w, h]]) => `<option value="${k}">${k} ${w}×${h}</option>`).join('')}</select>
       <span>空格 播放/暂停</span>
+      ${music ? '<button id="mg-music" style="padding:5px 12px;border:1px solid #4589FF;background:#fff;color:#0F62FE;border-radius:6px;font-size:13px;cursor:pointer">▶ 带配乐播放</button>' : ''}
     </div>
     <div id="mg-stage"><canvas></canvas></div>
     <div id="mg-devtools"></div>`);
@@ -61,9 +63,21 @@ export async function mountStage({ ACTS, createState, buildTimeline, createScene
   document.addEventListener('keydown', e => { if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); tl.paused(!tl.paused()); } });
 
   const duration = Math.max(...Object.values(ACTS));
+  let audioBuf = null;
+  const getAudio = async () => (music ? (audioBuf ||= await music(duration)) : null);
+  // 带配乐预览：从 0 开始，画面与声音同时起播（浏览器要求用户点击后才能出声）
+  if (music) {
+    let actx = null, src = null;
+    document.getElementById('mg-music').onclick = async () => {
+      const buf = await getAudio();
+      actx ||= new AudioContext(); await actx.resume();
+      src?.stop(); src = actx.createBufferSource(); src.buffer = buf; src.connect(actx.destination);
+      tl.pause(); tl.seek(0); src.start(); tl.play(0);
+    };
+  }
   async function runExport(onProgress) {
     const was = tl.paused(); tl.pause();
-    try { return await exportMP4(renderAt, canvas, { duration, onProgress }); }
+    try { return await exportMP4(renderAt, canvas, { duration, onProgress, audio: await getAudio() }); }
     finally { renderAt(tl.time()); tl.paused(was); }
   }
   // 控制台：exportVideo() 直接下载；tools/export-video.mjs 调用 exportBase64()

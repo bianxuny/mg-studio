@@ -43,6 +43,12 @@ description: 在本仓库（MG Studio）里做新的 MG 动画或修改已有动
 - `pnpm export --project <名> [--format card|wide|square|story]` → `exports/<名>/…-v<n>.mp4`（自动编号不覆盖）
 - 导出后必须验证：`pnpm sheet <mp4> --every 1`，确认时长、分辨率、画面与原型一致，再告诉用户路径
 
+## 5.2 配乐（用户要求时）
+- 没有现成音乐素材时，用 `core/audio/synth.js` 原创合成（确定性、无版权）：在项目里写 `music.js`，用 `renderScore(duration, a => {...}, { gain })`，音符时刻对齐 ACTS，声像跟随画面运动方向
+- `main.js` 里 `mountStage({ ..., music })` → 页面出现「▶ 带配乐播放」，导出自动带 AAC 音轨
+- 验证：`afinfo <mp4>` 确认音轨；在 Chrome 里 decodeAudioData 逐秒算 RMS/峰值，峰值控制在 0.6–0.8
+- 用户给了音乐文件时：放 `references/` 或项目 `source/`，在 music.js 里 fetch + decodeAudioData 后返回 AudioBuffer
+
 ## 5.5 定稿
 - 用户确认定稿后：README 标题加「· 已定稿」，提交，并打 tag `<文件夹名>-v<n>`（如 `02-tulip-garden-v1`），根 README 项目列表同步
 
