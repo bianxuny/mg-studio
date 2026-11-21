@@ -1,10 +1,9 @@
 // 蝴蝶落药丸 —— 画面层
-// 药丸 = 01/06 同尺寸同位置；花瓣吹入 + 回旋同 06 的做法；蝴蝶 = 花瓣（hudie.svg 翅膀 + 细身体），3D 飞行，侧面落在药丸上
+// 药丸 = 01/06 同尺寸同位置；两只蝴蝶（花瓣）：花瓣沿一条平滑曲线飘行，半路就地「幻化」成蝴蝶，继续飞，最后侧面落在药丸上
 import { ACTS } from './timeline.js';
-import { rng, clamp, lerp, ss, inOut, TAU, DEG } from '../../core/math.js';
+import { rng, gauss, clamp, lerp, ss, inOut, TAU, DEG } from '../../core/math.js';
 import { createIso, drawIsoGrid } from '../../core/iso.js';
 import { PALETTE as P } from '../../core/palette.js';
-import { drawGlow } from '../../core/sprites.js';
 import { loadPillSprite, drawPill } from '../../core/elements/pill.js';
 import { drawPetal, PETAL_BLUES } from '../../core/elements/petal.js';
 import { project, CAPSULE } from '../../core/elements/capsule-surface.js';
@@ -13,23 +12,27 @@ import { loadButterfly, bfPetals, bfPlace } from './butterfly.js';
 const sm = x => ss(clamp(x));   // ⚠️ core 的 ss 不限制输入范围，超出 0–1 会爆炸；本文件一律用 sm
 
 export const CONFIG = {
-  pillScale: 0.95,        // 同 01 / 06
-  wingspan: 0.4,          // 蝴蝶翼展 = 药丸长度 × 0.4（2/5）
-  extraPetals: 220,       // 回旋里多出来、凝聚时淡出的花瓣数
-  orbit: [1.25, 3.6], orbitFlat: 0.36, orbitLayer: 1.0, petalGrow: 1.9,   // 回旋（同 06）
-  flyR: 1.45,             // 飞行轨道半径（屏幕上 × 药丸半长）
-  flyH: 0.85,             // 飞行高度（× 药丸半长）
-  omega: 2.3,             // 飞行角速度（rad/s，顺时针）
-  bank: 0.5,              // 转弯时身体向内倾斜的程度
-  camEl: [55, 35.26],     // 蝴蝶的相机仰角：飞行（偏俯视，翅膀好读）→ 落地（与地面等距一致）
-  landX: 4.5,             // 落点：药丸上沿，沿轴位置（Figma 单位，右偏、避开接缝）
-  flapHz: [0.8, 3.0, 0.5],// 振翅频率：成形 → 飞行 → 停落
-  shed: 320,              // 飞行时从翅膀边缘飘落的花瓣数
+  pillScale: 0.95,          // 同 01 / 06
+  wingspan: 0.4,            // 蝴蝶翼展 = 药丸长度 × 0.4（2/5）
+  extra: 160,               // 每股花瓣里多出来、不变成蝴蝶、被留在身后淡出的花瓣数
+  shed: 170,                // 每只蝴蝶飞行时从翅膀边缘飘落的花瓣数
+  camEl: [68, 35.26],       // 蝴蝶的相机仰角：飞行（偏俯视，翅膀完全展开可读）→ 落地（与地面等距一致）
+  bank: 0.55,               // 转弯时身体向内倾斜的上限
+  flapHz: [1.0, 3.0, 0.5],  // 振翅频率：刚成形 → 飞行 → 停落
+  morph: 0.9,               // 幻化的总时长（内圈先变、外圈后变）
+  // 路径：world 局部坐标 (x 屏幕向右, y 向上, z 朝向镜头)，单位 = 地面格子单位；从屏幕外飘进，落到药丸上沿
+  actors: [
+    { side: -1, face: 1,  tStart: 0.4, tMorph: 2.2, tLand: 6.4, landX: -8.2, scale: 1.0,  seed: 77,  zAmp: 9,  zF: 1.2, zPh: 0.6, yAmp: 4.2, yF: 1.7, yPh: 0.4 },
+    { side: 1,  face: -1, tStart: 0.8, tMorph: 2.6, tLand: 7.0, landX: 9.2,  scale: 0.92, seed: 191, zAmp: 9,  zF: 1.1, zPh: 3.5, yAmp: 4.5, yF: 1.5, yPh: 2.0 },
+  ],
 };
 
+const K15 = Math.sqrt(1.5), R2 = Math.SQRT1_2;
 const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const mix3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const LAGS = [0, 0.1, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0, 1.25, 1.5, 1.8, 2.2, 2.6];     // 花瓣在曲线上「落后」身体的时间档
 
 export async function createScene(canvas) {
   const ctx = canvas.getContext('2d');
@@ -39,152 +42,120 @@ export async function createScene(canvas) {
   const k = CONFIG.pillScale * u, C = iso(0, 36, 0);
   const half = (CAPSULE.Lc / 2 + CAPSULE.r) * k, PILL_LEN = 2 * half, A = ACTS;
 
-  // ── 蝴蝶 ──
-  const B = loadButterfly(), BF = bfPetals(B), list = BF.list, s = (PILL_LEN * CONFIG.wingspan) / B.span;
-  console.log('[07] butterfly petals', list.length, 'wing', B.wings.map(w => w.length));
-  const PETAL = 46 * s;                                                         // 蝴蝶上的花瓣长度（像素）
-  const land = project({ t: CONFIG.landX, y: CAPSULE.r, z: 0, nt: 0, ny: 1, nz: 0 }, C, k);
-  const LFWD = [Math.SQRT1_2, 0, -Math.SQRT1_2];                                // 落地朝向：屏幕右（世界 +X −Z）
+  const B = loadButterfly({ spacing: 18, drifters: 90 }), BF = bfPetals(B), list = BF.list, s = (PILL_LEN * CONFIG.wingspan) / B.span;
+  const PETAL = 46 * s;                                                    // 蝴蝶上的花瓣长度（像素）
+  console.log('[07] butterfly petals', list.length);
+  const tgtOrder = list.map((_, i) => i).sort((a, b) => Math.hypot(list[a].a, list[a].f) - Math.hypot(list[b].a, list[b].f));   // 由身体向外
 
-  // 时间表：振翅相位 / 飞行角（逐帧确定性）
-  const DT = 1 / 240, phase = [0], theta = [-95 * DEG];
-  const hz = t => (t < A.飞舞 ? lerp(CONFIG.flapHz[0], CONFIG.flapHz[1], sm((t - 5.9) / 0.9)) : t < A.落下 ? CONFIG.flapHz[1] : lerp(CONFIG.flapHz[1], CONFIG.flapHz[2], sm((t - A.落下 - 0.2) / 1.8)));
-  const om = t => (t < A.飞舞 ? 0 : CONFIG.omega * (1 - 0.35 * sm((t - A.落下) / 1.8)));
-  for (let t = 0; t < A.结束 + 0.2; t += DT) { phase.push(phase[phase.length - 1] + TAU * hz(t) * DT); theta.push(theta[theta.length - 1] + om(t) * DT); }
-  const tab = (arr, t) => { const i = clamp(t / DT, 0, arr.length - 2), a = Math.floor(i); return lerp(arr[a], arr[a + 1], i - a); };
-  const kLand = t => clamp((t - A.落下) / (A.停落 - A.落下));
+  function makeActor(cfg, ai) {
+    const land = project({ t: cfg.landX, y: CAPSULE.r, z: 0, nt: 0, ny: 1, nz: 0 }, C, k);
+    const Lx = (land.x - C[0]) / (K15 * u), Ly = (C[1] - (land.y + 0.6 * u)) / u, Sx = cfg.side * 80, Sy = 17;
+    const EX = [R2, 0, -R2], EZ = [R2, 0, R2], faceV = [EX[0] * cfg.face, 0, EX[2] * cfg.face];
+    const T0 = cfg.tStart, T1 = cfg.tLand, tf = cfg.tMorph + 0.9;
+    const toW = ([x, y, z]) => [EX[0] * x + EZ[0] * z, y, EX[2] * x + EZ[2] * z];
+    const toScreen = ([x, y, z]) => iso(R2 * (x + z), 36 + y, R2 * (z - x));
 
-  const Rw0 = (CONFIG.flyR * half) / (Math.sqrt(1.5) * u), H0 = (CONFIG.flyH * half) / u;   // 世界半径 / 高度（世界单位 = u 像素）
-  const undul = th => 7 * Math.sin(0.9 * th + 2) + 3 * Math.sin(2.3 * th);
-  // 路径 + 姿态
-  function path(t) {
-    const th = tab(theta, t), kl = kLand(t), turn = sm((t - A.落下 - 0.5) / 1.5), toLand = sm((kl - 0.15) / 0.85), fly = t >= A.飞舞 ? 1 : 0;
-    const R = Rw0 * (1 + 0.2 * Math.sin(th + 0.7)) * (1 - 0.55 * sm(kl));
-    const Yh = (H0 + undul(th)) * (1 - sm(kl)) + fly * 0.7 * Math.sin(tab(phase, t) * 2) * (1 - turn);
-    const X = R * Math.cos(th), Z = R * Math.sin(th), Y = 36 + Yh;
-    const [sx, sy] = iso(X, Y, Z);
-    // 朝向：沿飞行方向（水平切线 + 高度起伏的俯仰），转弯时身体向内倾斜；落地时转向屏幕右
-    const dYdth = (undul(th + 0.05) - undul(th - 0.05)) / 0.1, pitch = clamp(dYdth / Rw0, -0.5, 0.5) * 0.6;
-    let fwd = norm([-Math.sin(th), pitch, Math.cos(th)]);
-    const inside = [-Math.cos(th), 0, -Math.sin(th)], bankF = CONFIG.bank * fly * (1 - turn);
-    let up = norm([inside[0] * bankF, 1, inside[2] * bankF]);
-    fwd = norm(mix3(fwd, LFWD, turn)); up = norm(mix3(up, [0, 1, 0], turn));
-    up = norm([up[0] - fwd[0] * (up[0] * fwd[0] + up[1] * fwd[1] + up[2] * fwd[2]), up[1] - fwd[1] * (up[0] * fwd[0] + up[1] * fwd[1] + up[2] * fwd[2]), up[2] - fwd[2] * (up[0] * fwd[0] + up[1] * fwd[1] + up[2] * fwd[2])]);
-    const right = cross(fwd, up);
-    return {
-      x: lerp(sx, land.x, toLand), y: lerp(sy, land.y + 0.6 * u, toLand), fwd, up, right,
-      el: lerp(CONFIG.camEl[0], CONFIG.camEl[1], turn) * DEG, tilt: 8 * DEG * turn, sc: lerp(1 + 0.1 * Math.sin(th + Math.PI / 4), 1, turn),
-      front: kl > 0.5 ? true : Math.cos(th) + Math.sin(th) >= 0,
+    // 平滑曲线：先快后慢地飘向落点，叠加高低起伏与前后穿插（幅度随接近落点衰减）
+    const uOf = t => clamp((t - T0) / (T1 - T0));
+    const pos = t => {
+      const uu = uOf(t), p = 1 - Math.pow(1 - uu, 1.7);
+      return [lerp(Sx, Lx, p),
+        Ly + (Sy - Ly) * Math.pow(1 - p, 1.3) + cfg.yAmp * Math.sin(TAU * cfg.yF * uu + cfg.yPh) * Math.pow(1 - uu, 0.9),
+        cfg.zAmp * Math.sin(TAU * cfg.zF * uu + cfg.zPh) * Math.pow(1 - uu, 0.7)];
     };
-  }
-  function alphaAt(t) {   // 翅膀抬起角：成形半开 → 展开 → 振翅（带滑翔）→ 落下时竖起
-    const mid = lerp(lerp(60, 38, sm((t - 5.8) / 1.0)), 80, sm((t - A.落下 - 0.6) / 1.6));
-    const glide = 0.72 + 0.28 * Math.cos(t * 2.1) ** 2;
-    const amp = lerp(lerp(0, 34, sm((t - 6.0) / 0.9)), 5, sm((t - A.落下 - 0.4) / 1.8)) * glide;
-    return clamp(mid + amp * Math.sin(tab(phase, t)), 2, 88) * DEG;
-  }
-  const posePose = t => ({ ...path(t), alpha: alphaAt(t) });
-  const place = (item, P0, out) => {
-    bfPlace(item, BF.rootF, { alpha: P0.alpha, right: P0.right, fwd: P0.fwd, up: P0.up, s: s * P0.sc, el: P0.el }, out);
-    const ct = Math.cos(P0.tilt), st = Math.sin(P0.tilt), x = out.sx * ct - out.sy * st, y = out.sx * st + out.sy * ct;
-    out.sx = x; out.sy = y; out.ang += P0.tilt; return out;
-  };
+    const anchor = t => { const P0 = pos(t), uu = uOf(t), [sx, sy] = toScreen(P0), tl = sm((uu - 0.82) / 0.18);
+      return { x: lerp(sx, land.x, tl), y: lerp(sy, land.y + 0.6 * u, tl), front: uu > 0.9 ? true : P0[2] > 0 }; };
 
-  // ── 回旋花瓣：从左侧吹进来 → 汇入绕药丸的顺时针回旋（同 06）──
-  const R1 = rng(77), [r0, r1] = CONFIG.orbit, NP = list.length + CONFIG.extraPetals;
-  const sw = Array.from({ length: NP }, () => {
-    const rf = r0 + Math.pow(R1(), 1.5) * (r1 - r0);
-    return {
-      ts: A.乱花 + Math.pow(R1(), 0.9) * 2.2, rf, ang0: R1() * TAU, w: 1.15 / Math.sqrt(rf / r0), roll: (R1() - 0.5) * 0.4,
-      lay: (R1() - 0.5) * 2 * CONFIG.orbitLayer * half, layF: 0.5 + R1() * 0.7,
-      sx: -0.05 * W - R1() * 0.15 * W, sy: lerp(0.2, 0.62, R1()) * H, vx: (0.35 + R1() * 0.3) * W, vy: (R1() - 0.5) * 0.12 * H,
-      spin: (R1() - 0.5) * 7, flipF: 3 + R1() * 4, ph: R1() * TAU, a: 0.65 + R1() * 0.35, wob: (R1() - 0.5) * 1.2,
-      len: PETAL * (1.3 + R1() * 0.8), tones: PETAL_BLUES[Math.floor(R1() * PETAL_BLUES.length)],
+    // 振翅相位表
+    const DT = 1 / 240, phase = [0];
+    const hz = t => (t < T1 - 1.6 ? lerp(CONFIG.flapHz[0], CONFIG.flapHz[1], sm((t - tf) / 0.8)) : lerp(CONFIG.flapHz[1], CONFIG.flapHz[2], sm((t - (T1 - 1.6)) / 1.8)));
+    for (let t = 0; t < A.结束 + 0.2; t += DT) phase.push(phase[phase.length - 1] + TAU * hz(t) * DT);
+    const phaseAt = t => { const i = clamp(t / DT, 0, phase.length - 2), a = Math.floor(i); return lerp(phase[a], phase[a + 1], i - a); };
+    const wingAlpha = t => {
+      const mid = lerp(lerp(62, 38, sm((t - cfg.tMorph - 0.5) / 1.0)), 80, sm((t - (T1 - 1.4)) / 1.4));
+      const amp = lerp(lerp(0, 34, sm((t - tf) / 0.9)), 5, sm((t - (T1 - 1.2)) / 1.4)) * (0.72 + 0.28 * Math.cos(t * 2.1 + ai) ** 2);   // 带滑翔
+      return clamp(mid + amp * Math.sin(phaseAt(t)), 2, 88) * DEG;
     };
-  });
-  function swirl(p, t) {
-    const e = t - p.ts; if (e <= 0) return null;
-    const go = 1 - Math.exp(-e * 1.4), fx = p.sx + p.vx * go, fy = p.sy + p.vy * go + Math.sin(e * 4 + p.ph) * 8 * u;
-    const grow = 1 + 0.12 * sm((t - A.漫天) / 3), th = p.ang0 + p.w * (t - A.乱花) * 0.8, Rr = p.rf * half * grow;
-    let ox = Rr * Math.cos(th), oy = Rr * CONFIG.orbitFlat * Math.sin(th) + p.lay * Math.cos(e * p.layF + p.ph);
-    const cr = Math.cos(p.roll), sr = Math.sin(p.roll); [ox, oy] = [ox * cr - oy * sr, ox * sr + oy * cr];
-    const kb = sm(e / 2.0), depth = Math.sin(th);
-    const tang = Math.atan2(Rr * CONFIG.orbitFlat * Math.cos(th), -Rr * Math.sin(th)) + p.roll + Math.PI / 2;
-    return {
-      x: lerp(fx, C[0] + ox, kb), y: lerp(fy, C[1] + oy, kb), front: kb < 0.5 ? true : depth > 0,
-      alpha: p.a * sm(e / 0.3) * lerp(1, 0.55 + 0.45 * (depth + 1) / 2, kb),
-      size: p.len * lerp(1, CONFIG.petalGrow * 0.55 * (0.75 + 0.25 * (depth + 1) / 2), kb), ang: lerp(p.spin * e + p.ph, tang + p.wob + 0.4 * Math.sin(e * 2 + p.ph), kb),
-      flip: Math.cos(e * p.flipF + p.ph),
+    function pose(t) {
+      const d = 0.08, uu = uOf(t), P0 = pos(t), Pa = pos(t + d), Pb = pos(t - d), turn = sm((uu - 0.78) / 0.22);
+      const vel = toW([(Pa[0] - Pb[0]) / (2 * d), (Pa[1] - Pb[1]) / (2 * d), (Pa[2] - Pb[2]) / (2 * d)]);
+      const acc = toW([(Pa[0] - 2 * P0[0] + Pb[0]) / (d * d), (Pa[1] - 2 * P0[1] + Pb[1]) / (d * d), (Pa[2] - 2 * P0[2] + Pb[2]) / (d * d)]);
+      let fwd = norm(mix3(norm([vel[0] + faceV[0] * 0.8, vel[1], vel[2] + faceV[2] * 0.8]), faceV, turn));     // 朝着飞行方向，落地时转向落地朝向
+      const fh = norm([fwd[0], 0, fwd[2]]), dh = acc[0] * fh[0] + acc[2] * fh[2];                              // 转弯：身体向弯道内侧倾斜
+      let bv = [(acc[0] - fh[0] * dh) * 0.03, (acc[2] - fh[2] * dh) * 0.03], bl = Math.hypot(bv[0], bv[1]);
+      if (bl > CONFIG.bank) bv = [bv[0] * CONFIG.bank / bl, bv[1] * CONFIG.bank / bl];
+      let up = norm([bv[0] * (1 - turn), 1, bv[1] * (1 - turn)]); const dd = dot3(up, fwd); up = norm([up[0] - fwd[0] * dd, up[1] - fwd[1] * dd, up[2] - fwd[2] * dd]);
+      const an = anchor(t);
+      return { ...an, fwd, up, right: cross(fwd, up), alpha: wingAlpha(t), el: lerp(CONFIG.camEl[0], CONFIG.camEl[1], turn) * DEG, tilt: 8 * DEG * turn,
+        sc: cfg.scale * (1 + 0.07 * Math.sin(Math.PI * clamp((t - cfg.tMorph) / 1.3))) };         // 成形时轻轻一胀
+    }
+    const place = (item, P0, out) => {
+      bfPlace(item, BF.rootF, { alpha: P0.alpha, right: P0.right, fwd: P0.fwd, up: P0.up, s: s * P0.sc, el: P0.el }, out);
+      const ct = Math.cos(P0.tilt), st = Math.sin(P0.tilt), x = out.sx * ct - out.sy * st, y = out.sx * st + out.sy * ct;
+      out.sx = x; out.sy = y; out.ang += P0.tilt; return out;
     };
+
+    // ── 花瓣流：沿着同一条曲线、落后不同时间，形成一条飘行的花瓣带；半路就地重排成蝴蝶 ──
+    const R1 = rng(cfg.seed), NP = list.length + CONFIG.extra;
+    const perm = Array.from({ length: NP }, () => R1()), permIdx = perm.map((v, i) => i).sort((a, b) => perm[a] - perm[b]);
+    const pets = Array.from({ length: NP }, () => ({
+      d: Math.pow(R1(), 0.85) * 1.25, ox: gauss(R1) * 46, oy: gauss(R1) * 36 - 6, ph: R1() * TAU, fl: 3 + R1() * 4, spin: (R1() - 0.5) * 6, flipF: 3 + R1() * 4,
+      a: 0.65 + R1() * 0.35, len: PETAL * (1.3 + R1() * 0.8), arc: (R1() - 0.5) * 60, fade: R1(), tones: PETAL_BLUES[Math.floor(R1() * PETAL_BLUES.length)],
+    }));
+    const assign = new Array(NP).fill(-1), tm = new Array(NP).fill(0);
+    permIdx.forEach((pi, n) => { if (n < list.length) { assign[pi] = tgtOrder[n]; tm[pi] = cfg.tMorph + Math.pow(n / list.length, 0.9) * CONFIG.morph + R1() * 0.1; } });
+
+    // ── 飞行时从翅膀边缘飘落的花瓣（预先算好，逐帧确定性）──
+    const edgeIdx = list.map((p, i) => i).filter(i => list[i].wing && (list[i].e < 0.45 || list[i].drift));
+    const RS = rng(cfg.seed + 5), shed = [], tmp = {};
+    for (let j = 0; j < CONFIG.shed; j++) {
+      const ts = tf + RS() * (T1 + 0.3 - tf), it = list[edgeIdx[Math.floor(RS() * edgeIdx.length)]], P0 = pose(ts);
+      place(it, P0, tmp);
+      const dn = Math.hypot(tmp.sx, tmp.sy) || 1, sp = 14 + RS() * 30;
+      shed.push({ ts, x0: P0.x + tmp.sx, y0: P0.y + tmp.sy, vx: (tmp.sx / dn) * sp + (RS() - 0.5) * 16, vy: (tmp.sy / dn) * sp * 0.7 + 6 + RS() * 10, life: 1.3 + RS() * 1.2,
+        front: P0.front, tones: it.tone, size: PETAL * (0.75 + RS() * 0.35) * P0.sc, spin: (RS() - 0.5) * 6, ph: RS() * TAU, a: 0.35 + RS() * 0.3 });
+    }
+
+    const placed = {};
+    function collect(t, items) {
+      if (t < T0) return;
+      const P0 = pose(t), anchors = LAGS.map(l => (l === 0 ? P0 : anchor(t - l)));
+      const bucket = lag => { let b = 0, bd = 9; for (let i = 0; i < LAGS.length; i++) { const dd = Math.abs(LAGS[i] - lag); if (dd < bd) { bd = dd; b = i; } } return b; };
+      for (let i = 0; i < NP; i++) {
+        const p = pets[i], ti = assign[i];
+        const kg = ti >= 0 ? inOut(clamp((t - tm[i]) / (CONFIG.morph * 0.9))) : 0;
+        const tEx = t - cfg.tMorph, lagNow = ti >= 0 ? lerp(p.d, list[ti].lag, kg) : p.d + 1.4 * sm(tEx / 1.4);
+        const An = anchors[bucket(lagNow)];
+        let x = An.x + p.ox + Math.sin(t * p.fl + p.ph) * 5, y = An.y + p.oy + Math.cos(t * p.fl * 0.8 + p.ph) * 5;
+        let size = p.len, alpha = p.a * sm((t - T0 - p.d) / 0.3), ang = p.spin * t + p.ph, flip = Math.cos(t * p.flipF + p.ph), front = An.front, tones = p.tones, key = -1e3;
+        if (ti >= 0 && kg > 0) {
+          const it = list[ti], q = place(it, P0, placed), tx = An.x + q.sx, ty = An.y + q.sy, dx = tx - x, dy = ty - y, dl = Math.hypot(dx, dy) || 1;
+          const bow = Math.sin(Math.PI * kg) * p.arc;                                   // 路径略微弯曲，更像被风托着重新排列
+          x = lerp(x, tx, kg) + (-dy / dl) * bow; y = lerp(y, ty, kg) + (dx / dl) * bow;
+          size = lerp(size, PETAL * P0.sc * it.size, kg); alpha = lerp(alpha, it.alpha * sm((t - T0) / 0.3), kg); ang = lerp(ang, q.ang, kg); flip = lerp(flip, q.flip, kg);
+          if (kg > 0.5) tones = it.tone; if (kg >= 1) key = q.depth;
+        } else if (ti < 0) {                                                            // 多余的花瓣：被留在身后，慢慢淡出
+          alpha *= 1 - sm((tEx - 0.2 - p.fade * 0.9) / 1.0); if (alpha <= 0.004) continue;
+        }
+        items.push({ x, y, size, ang, flip, tones, alpha, front, key });
+      }
+      for (const d of shed) {
+        const age = t - d.ts; if (age <= 0 || age >= d.life) continue;
+        const m = (1 - Math.exp(-age * 1.6)) / 1.6, a = d.a * Math.pow(1 - age / d.life, 1.2) * sm(age / 0.12);
+        items.push({ x: d.x0 + d.vx * m + Math.sin(age * 3 + d.ph) * 3, y: d.y0 + d.vy * m + 9 * age * age, size: d.size, ang: d.spin * age + d.ph, flip: Math.cos(age * 4 + d.ph), tones: d.tones, alpha: a, front: d.front, key: -2e3 });
+      }
+    }
+    return { collect };
   }
+  const actors = CONFIG.actors.map(makeActor);
 
-  // ── 旋涡汇入：离蝴蝶近的花瓣先到、落在离身体近的位置 → 蝴蝶由身体向外「长」出来 ──
-  const F0 = path(A.凝聚), Fx = F0.x, Fy = F0.y;
-  const dist0 = sw.map(p => { const st = swirl(p, A.凝聚); return st ? Math.hypot(st.x - Fx, st.y - Fy) : 1e9; });
-  const order = sw.map((_, i) => i).sort((a, b) => dist0[a] - dist0[b]);
-  const rOf = p => Math.hypot(p.a, p.f);                                        // 目标离身体中心的距离
-  const tgtOrder = list.map((_, i) => i).sort((a, b) => rOf(list[a]) - rOf(list[b]));
-  const assign = new Array(NP).fill(-1), rankN = new Array(NP);
-  order.forEach((si, rank) => { if (rank < list.length) assign[si] = tgtOrder[rank]; rankN[si] = rank / NP; });
-  const RR = rng(131), g0 = sw.map((_, i) => A.凝聚 + Math.pow(rankN[i], 0.9) * 1.0 + RR() * 0.15), GD = 1.0;
-
-  // ── 飞行中从翅膀边缘飘落的花瓣（预先算好落点，逐帧确定性）──
-  const edgeIdx = list.map((p, i) => i).filter(i => list[i].wing && (list[i].e < 0.45 || list[i].drift));
-  const RS = rng(303), shed = [], tmp = {};
-  for (let j = 0; j < CONFIG.shed; j++) {
-    const ts = A.成形 + 0.6 + RS() * (A.停落 + 0.2 - (A.成形 + 0.6)), it = list[edgeIdx[Math.floor(RS() * edgeIdx.length)]], P0 = posePose(ts);
-    place(it, P0, tmp);
-    const d = Math.hypot(tmp.sx, tmp.sy) || 1, sp = 14 + RS() * 30;
-    shed.push({ ts, x0: P0.x + tmp.sx, y0: P0.y + tmp.sy, vx: (tmp.sx / d) * sp + (RS() - 0.5) * 16, vy: (tmp.sy / d) * sp * 0.7 + 6 + RS() * 10, life: 1.3 + RS() * 1.2,
-      front: P0.front, tones: it.tone, size: PETAL * (0.75 + RS() * 0.35) * P0.sc, spin: (RS() - 0.5) * 6, ph: RS() * TAU, a: 0.35 + RS() * 0.3 });
-  }
-
-  const placed = {}, LAGS = [0, 0.05, 0.1, 0.17, 0.26, 0.36];
   function render(t) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     ctx.fillStyle = P.white; ctx.fillRect(0, 0, W, H);
     drawIsoGrid(ctx, iso, u, { extent: 84, color: P.grid });
-
-    const P0 = posePose(t), anchors = LAGS.map(l => (l === 0 ? P0 : path(t - l)));
-    const items = [];
-    for (let i = 0; i < NP; i++) {
-      const p = sw[i], st = swirl(p, t); if (!st) continue;
-      let { x, y, front, alpha, size, ang, flip } = st, key = -1e3;
-      if (t >= g0[i]) {
-        const kg = inOut(clamp((t - g0[i]) / GD)), ti = assign[i];
-        // 极坐标插值：绕着蝴蝶中心一边打转一边收紧（旋涡）
-        const dx0 = st.x - P0.x, dy0 = st.y - P0.y, r0p = Math.hypot(dx0, dy0), a0 = Math.atan2(dy0, dx0);
-        if (ti >= 0) {
-          const it = list[ti], lb = LAGS.reduce((b, l, bi) => (Math.abs(l - it.lag) < Math.abs(LAGS[b] - it.lag) ? bi : b), 0), An = anchors[lb];
-          const q = place(it, P0, placed), tx = An.x + q.sx, ty = An.y + q.sy;
-          const dx1 = tx - P0.x, dy1 = ty - P0.y, r1p = Math.hypot(dx1, dy1), a1 = Math.atan2(dy1, dx1);
-          const da = (((a1 - a0) % TAU) + TAU) % TAU + (r0p > 0.4 * half ? TAU : 0);
-          const kr = Math.pow(kg, 0.85), rr = lerp(r0p, r1p, kr), aa = a0 + da * kg;
-          x = P0.x + rr * Math.cos(aa); y = P0.y + rr * Math.sin(aa);
-          size = lerp(size, PETAL * P0.sc * it.size, kg); alpha = lerp(alpha, it.alpha, kg); ang = lerp(ang, q.ang, kg); flip = lerp(flip, q.flip, kg);
-          front = kg < 0.5 ? front : P0.front; if (kg >= 1) key = q.depth;
-          items.push({ x, y, size, ang, flip, tones: kg > 0.5 ? it.tone : p.tones, alpha, front, key });
-          continue;
-        }
-        // 多余的花瓣：也绕着蝴蝶打转、收紧、淡出
-        const rr = lerp(r0p, 0, kg), aa = a0 + TAU * 0.7 * kg;
-        x = P0.x + rr * Math.cos(aa); y = P0.y + rr * Math.sin(aa); alpha *= 1 - sm(kg * 1.1); size *= 1 - 0.5 * kg;
-        if (alpha <= 0.004) continue;
-      }
-      items.push({ x, y, size, ang, flip, tones: p.tones, alpha, front, key });
-    }
-    // 飞行时从翅膀边缘飘落的花瓣（尾迹）
-    for (const d of shed) {
-      const age = t - d.ts; if (age <= 0 || age >= d.life) continue;
-      const m = (1 - Math.exp(-age * 1.6)) / 1.6, a = d.a * Math.pow(1 - age / d.life, 1.2) * sm(age / 0.12);
-      items.push({ x: d.x0 + d.vx * m + Math.sin(age * 3 + d.ph) * 3, y: d.y0 + d.vy * m + 9 * age * age, size: d.size, ang: d.spin * age + d.ph, flip: Math.cos(age * 4 + d.ph), tones: d.tones, alpha: a, front: d.front, key: -2e3 });
-    }
-    // 成形点的柔光（旋涡汇入时亮起、成形后消退）
-    const gl = 0.2 * sm((t - A.凝聚) / 1.0) * (1 - sm((t - A.成形 - 0.2) / 0.9));
+    const items = []; for (const a of actors) a.collect(t, items);
     const draw = front => items.filter(it => it.front === front).sort((a, b) => a.key - b.key).forEach(it => drawPetal(ctx, it.x, it.y, it.size, it.ang, it.flip, it.tones, it.alpha));
-    draw(false); drawPill(ctx, sprite, C[0], C[1], k);
-    if (gl > 0.004) drawGlow(ctx, '#78A9FF', P0.x, P0.y, 34 * u, 34 * u, gl);
-    draw(true);
+    draw(false); drawPill(ctx, sprite, C[0], C[1], k); draw(true);
     ctx.globalAlpha = 1;
   }
   return { render };
