@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>药丸开花 · 静态确认</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #F2F4F8; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 28px 16px 48px; }
+    h2 { font-size: 15px; font-weight: 600; margin: 0 auto 10px; max-width: 1100px; }
+    p.note { font-size: 13px; color: #697077; margin: 0 auto 14px; max-width: 1100px; line-height: 1.6; }
+    .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; max-width: 1100px; margin: 0 auto 28px; }
+    .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 8px rgba(54,64,77,.08); overflow: hidden; }
+    .card canvas { width: 100%; height: auto; display: block; }
+    .card b { display: block; font-size: 13px; font-weight: 600; padding: 10px 12px 12px; }
+    .card i { font-style: normal; color: #697077; font-weight: 400; margin-left: 6px; }
+    @media (max-width: 760px) { .row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h2>方案 B · 沿表面法线生长（实际画幅 1080×1244）</h2>
+  <p class="note">药丸 = 01 的 Figma 原件（−8°，内含 800 个 0/1），放大到画面宽约 70%，浮在 01 同款网格地面上。郁金香垂直于表皮向外长：上面的朝上、侧面的斜着长、下面的倒垂、正对镜头的花茎被透视缩短。背面的花画在药丸后面，只露出探出轮廓的部分。接缝处留一道空隙。下面三种是同一方案的不同密度，供你判断。</p>
+  <div class="row">
+    <div class="card"><canvas id="b1" width="1080" height="1244"></canvas><b>B1 · 轮廓茂密<i>边缘密、正面疏（推荐）</i></b></div>
+    <div class="card"><canvas id="b2" width="1080" height="1244"></canvas><b>B2 · 全包裹<i>均匀长满</i></b></div>
+    <div class="card"><canvas id="b3" width="1080" height="1244"></canvas><b>B3 · 稀疏点缀<i>花少而大</i></b></div>
+  </div>
+  <h2>B1 局部放大</h2>
+  <div class="row">
+    <div class="card"><canvas id="z1" width="1080" height="1080"></canvas><b>上沿<i>朝上生长</i></b></div>
+    <div class="card"><canvas id="z2" width="1080" height="1080"></canvas><b>右端<i>端部放射</i></b></div>
+    <div class="card"><canvas id="z3" width="1080" height="1080"></canvas><b>正面<i>朝向镜头、花茎缩短</i></b></div>
+  </div>
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>
