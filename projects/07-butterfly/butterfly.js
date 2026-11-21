@@ -1,4 +1,4 @@
-// 花瓣蝴蝶：翅膀 = 用户 hudie.svg 的左右两条路径，用花瓣铺满；身体 + 触角由代码补一条细线（原稿没有）
+// 花瓣蝴蝶：翅膀 = 用户 hudie.svg 的左右两条路径，用花瓣铺满；身体由代码补一条细线（原稿没有）；不要头和触角
 // 扇动：两只翅膀各自绕身体中轴「合拢」（x 向中轴压缩 cosφ，翅尖略抬起），φ = 0 全开，φ ≈ 70° 几乎合拢
 import SVG from './assets/butterfly.json';
 import { rng, gauss, clamp, lerp, TAU } from '../../core/math.js';
@@ -44,29 +44,36 @@ export function loadButterfly({ count = 900, seed = 17, minD = 18 } = {}) {
       return { side, x, y, r, edge, tone, alpha: edge ? 0.95 : 0.7 + R() * 0.3, size: (edge ? 1.1 : 1.0) * (0.85 + R() * 0.3), flip: 0.55 + R() * 0.45, ph: R() * TAU };
     });
   });
-  // 身体 + 触角（原稿没有，由代码补）
-  const body = [], by0 = hy - 120, by1 = hy + 150;
-  for (let i = 0; i < 26; i++) { const t = i / 25, y = lerp(by0, by1, t), w = Math.sin(Math.PI * (0.15 + 0.85 * t)); body.push({ x: hx + gauss(R) * 4, y, ang: 0, size: 1.1 + 0.5 * w, tone: pick(T.body), alpha: 0.95, flip: 0.9, ph: R() * TAU }); }
-  for (let i = 0; i < 6; i++) { const a = R() * TAU; body.push({ x: hx + Math.cos(a) * 10, y: by0 - 16 + Math.sin(a) * 10, ang: 0, size: 1.5, tone: pick(T.body), alpha: 1, flip: 1, ph: 0 }); }   // 头
-  const antennae = [];
-  for (const side of [-1, 1]) for (let i = 0; i < 9; i++) { const t = (i + 1) / 9; antennae.push({ side, x: hx + side * (28 * t + 38 * t * t), y: by0 - 24 - 96 * t + 20 * t * t, ang: side * (0.5 + 0.5 * t), size: 0.9, tone: pick(T.edge), alpha: 0.9 - 0.3 * t, flip: 0.8, ph: 0 }); }
-  return { wings, body, antennae, hinge: [hx, hy], bounds, span: bounds[2] - bounds[0], height: bounds[3] - bounds[1], bodyTop: by0, bodyBottom: by1 };
+  // 身体：一条细线（原稿没有，由代码补；不要头和触角）
+  const body = [], by0 = hy - 130, by1 = hy + 150;
+  for (let i = 0; i < 24; i++) { const t = i / 23, y = lerp(by0, by1, t), w = Math.sin(Math.PI * (0.1 + 0.9 * t)); body.push({ side: 0, x: hx + gauss(R) * 3, y, size: 1.0 + 0.45 * w, tone: pick(T.body), alpha: 0.95, flip: 0.9, ph: R() * TAU }); }
+  return { wings, body, hinge: [hx, hy], bounds, span: bounds[2] - bounds[0], height: bounds[3] - bounds[1], bodyTop: by0, bodyBottom: by1 };
 }
 
-// 画一只蝴蝶：(x, y) = 蝴蝶「身体底端中点」的屏幕位置；s = 每 SVG 单位的屏幕像素；rot = 整体旋转（弧度）；phi = 翅膀合拢角（弧度）
-// petal = 花瓣长度（SVG 单位，默认 40）
-export function drawButterfly(ctx, B, { x, y, s, rot = 0, phi = 0, alpha = 1, petal = 40 }) {
-  const [hx] = B.hinge, ox = hx, oy = B.bodyBottom, c = Math.cos(rot), sn = Math.sin(rot), cp = Math.cos(phi), sp = Math.sin(phi);
-  const at = (px, py) => { const dx = (px - ox) * s, dy = (py - oy) * s; return [x + dx * c - dy * sn, y + dx * sn + dy * c]; };
-  const plen = petal * s;                                             // 花瓣长度（像素）
-  // 翅膀：x 向中轴压缩，翅尖抬起；花瓣朝向 = 从中轴铰点指向它，花瓣变窄随 cosφ
-  for (const wing of B.wings) for (const p of wing) {
-    const dx = (p.x - hx), lift = Math.abs(dx) * sp * 0.22;
-    const px = hx + dx * cp, py = p.y - lift;
-    const dir = Math.atan2(py - B.hinge[1], px - hx);
-    const [X, Y] = at(px, py);
-    drawPetal(ctx, X, Y, plen * p.size, dir + Math.PI / 2 + rot, p.flip * (0.35 + 0.65 * cp), p.tone, p.alpha * alpha);
+// ── 3D：蝴蝶局部坐标 (X 横向, Y 向前, Z 向上)；翅膀绕身体轴（Y 轴）由水平抬起 α（0 = 全开平铺，90° = 竖起合拢）──
+// 把花瓣展平成列表，附上局部坐标，供动画逐帧摆放
+export function bfPetals(B) {
+  const [hx, hy] = B.hinge, ym = (B.bodyTop + B.bodyBottom) / 2, out = [];
+  for (const wing of B.wings) for (const p of wing) out.push({ ...p, a: Math.abs(p.x - hx), f: ym - p.y, wing: true });
+  for (const p of B.body) out.push({ ...p, a: 0, f: ym - p.y, wing: false });
+  return { list: out, rootF: ym - hy, ym };
+}
+
+// pose = { alpha 翅膀抬起角, psi 偏航（绕竖直轴，0 = 头朝屏幕上方，-90° = 头朝右）, el 镜头仰角（90° = 正俯视，0 = 正侧视）, s = 每 SVG 单位像素 }
+// 返回相对蝴蝶中心的屏幕偏移 sx, sy（像素）、深度 depth（越大越靠近镜头）、花瓣朝向 ang、宽度系数 flip
+export function bfPlace(p, root, pose, o = {}) {
+  const { alpha, psi, el, s } = pose, ca = Math.cos(alpha), sa = Math.sin(alpha), cp = Math.cos(psi), sp = Math.sin(psi), ce = Math.cos(el), se = Math.sin(el);
+  const X = p.wing ? p.side * p.a * ca : 0, Z = p.wing ? p.a * sa : 0, Y = p.f;
+  const proj = (X, Y, Z) => { const x1 = X * cp - Y * sp, y1 = X * sp + Y * cp; return [x1, -(y1 * se + Z * ce), -y1 * ce + Z * se]; };
+  const [px, py, depth] = proj(X, Y, Z);
+  let ang, flip;
+  if (p.wing) {
+    const [rx, ry] = proj(0, root, 0), dx = px - rx, dy = py - ry;
+    ang = Math.atan2(dy, dx) + Math.PI / 2;
+    const nx = -p.side * sa, nz = ca, n1y = nx * sp, dot = -ce * n1y + se * nz;      // 翅面法线 · 视线
+    flip = p.flip * (0.3 + 0.7 * Math.abs(dot));
+  } else {
+    const [ax, ay] = proj(0, 1, 0); ang = Math.atan2(ay, ax) + Math.PI / 2; flip = p.flip;
   }
-  for (const p of B.antennae) { const [X, Y] = at(p.x, p.y); drawPetal(ctx, X, Y, plen * p.size * 0.9, p.ang + rot, p.flip, p.tone, p.alpha * alpha); }
-  for (const p of B.body) { const [X, Y] = at(p.x, p.y); drawPetal(ctx, X, Y, plen * p.size, p.ang + rot, p.flip, p.tone, p.alpha * alpha); }
+  o.sx = px * s; o.sy = py * s; o.depth = depth; o.ang = ang; o.flip = flip; return o;
 }

@@ -54,6 +54,7 @@ description: 在本仓库（MG Studio）里做新的 MG 动画或修改已有动
 
 ## 6. 已踩过的坑
 - `tl.duration(x)` 会改 timeScale → 整片被压缩；片长用 `finish()` 占位
+- `core/math.js` 的 `ss`（smoothstep）**不限制输入范围**：输入超出 0–1 数值会爆炸（负数尤其）。用 `ss(clamp(x))`，或在文件里定义 `const sm = x => ss(clamp(x))` 一律用 sm。症状：某个量在时间轴某段突然飞掉（07 的翅膀角度就这样变成一条竖线）
 - `ctx.save()` 里改 `globalAlpha` 后忘了重置 → 后面整片发白；每个绘制函数开头显式设 `globalAlpha`
 - 在 `ctx.scale` 里画渐变，坐标要用局部坐标，否则渐变错位
 - 白底上 `lighter` 叠加会消失；白底一律 `source-over`
