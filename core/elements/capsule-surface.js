@@ -1,8 +1,8 @@
 // 药丸表皮（3D 胶囊）采样 + 「沿表面法线生长」的郁金香绘制
 // 胶囊几何取自 01 的 Figma 药丸原件：轴线倾斜 8°（右端偏下），圆柱段长 24.14，半径 6.3（Figma 单位），中心 = PILL.center
 // 坐标：t 沿轴（右为正）、y 沿「上法线」、z 朝向观众（>0 在前面，可见）
-import { rng, lerp, TAU, DEG } from '../../core/math.js';
-import { tulipShapes } from '../../core/elements/tulip.js';
+import { rng, lerp, TAU, DEG } from '../math.js';
+import { tulipShapes } from './tulip.js';
 
 export const CAPSULE = { Lc: 24.14, r: 6.3, angle: 8 };
 const A = [Math.cos(CAPSULE.angle * DEG), Math.sin(CAPSULE.angle * DEG)];     // 轴方向（屏幕）

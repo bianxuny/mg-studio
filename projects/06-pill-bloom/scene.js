@@ -7,7 +7,7 @@ import { PALETTE as P } from '../../core/palette.js';
 import { loadPillSprite, drawPill } from '../../core/elements/pill.js';
 import { drawPetal, petalTones, PETAL_BLUES } from '../../core/elements/petal.js';
 import { tulipShapes } from '../../core/elements/tulip.js';
-import { CAPSULE, sampleCapsule, project } from './surface.js';
+import { CAPSULE, sampleCapsule, project } from '../../core/elements/capsule-surface.js';
 
 export const CONFIG = {
   pillScale: 0.95,        // 同 01（每设计单位 0.95 个 Figma 单位）

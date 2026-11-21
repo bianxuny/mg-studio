@@ -2,7 +2,7 @@ import { createIso, drawIsoGrid } from '../../core/iso.js';
 import { PALETTE as P } from '../../core/palette.js';
 import { rng, lerp } from '../../core/math.js';
 import { loadPillSprite, drawPill } from '../../core/elements/pill.js';
-import { sampleCapsule, project, drawTulipAlong } from './surface.js';
+import { sampleCapsule, project, drawTulipAlong } from '../../core/elements/capsule-surface.js';
 
 const sprite = await loadPillSprite();
 const W = 1080, H = 1244;

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>蝴蝶落药丸 · 静态确认</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #F2F4F8; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 28px 16px 48px; }
+    h2 { font-size: 15px; font-weight: 600; margin: 0 auto 10px; max-width: 1100px; }
+    p.note { font-size: 13px; color: #697077; margin: 0 auto 14px; max-width: 1100px; line-height: 1.6; }
+    .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; max-width: 1100px; margin: 0 auto 28px; }
+    .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 8px rgba(54,64,77,.08); overflow: hidden; }
+    .card canvas { width: 100%; height: auto; display: block; }
+    .card b { display: block; font-size: 13px; font-weight: 600; padding: 10px 12px 12px; }
+    .card i { font-style: normal; color: #697077; font-weight: 400; margin-left: 6px; }
+    @media (max-width: 760px) { .row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h2>① 花瓣蝴蝶 · 放大看（翅膀扇动三态）</h2>
+  <p class="note">翅膀 = 你的 hudie.svg 两条路径，用约 900 片花瓣铺满：边缘一圈深蓝（少量绿）勾出轮廓，往内由深蓝渐变到浅蓝；花瓣沿「从身体向外」的方向排布，像鳞片。身体和触角原稿里没有，我用花瓣补了一条细线。扇动 = 两只翅膀各自向身体中轴合拢。</p>
+  <div class="row">
+    <div class="card"><canvas id="b0" width="900" height="900"></canvas><b>全开<i>φ = 0°</i></b></div>
+    <div class="card"><canvas id="b1" width="900" height="900"></canvas><b>半合<i>φ = 40°</i></b></div>
+    <div class="card"><canvas id="b2" width="900" height="900"></canvas><b>近合拢<i>φ = 72°</i></b></div>
+  </div>
+  <h2>② 实际场景（1080×1244）· 药丸 = 06 同尺寸同位置，蝴蝶翼展 = 药丸长度的 3/5</h2>
+  <div class="row">
+    <div class="card"><canvas id="s1" width="1080" height="1244"></canvas><b>飞近<i>空中，翅膀扇动中</i></b></div>
+    <div class="card"><canvas id="s2" width="1080" height="1244"></canvas><b>落下<i>停在药丸上沿，翅膀全开</i></b></div>
+    <div class="card"><canvas id="s3" width="1080" height="1244"></canvas><b>停落<i>翅膀半合，轻轻呼吸</i></b></div>
+  </div>
+  <h2>③ 落在药丸上 · 局部放大</h2>
+  <div class="row">
+    <div class="card"><canvas id="z1" width="1080" height="1080"></canvas><b>全开</b></div>
+    <div class="card"><canvas id="z2" width="1080" height="1080"></canvas><b>半合</b></div>
+    <div class="card"><canvas id="z3" width="1080" height="1080"></canvas><b>与药丸大小对比<i>翼展 = 药丸长度 × 0.6</i></b></div>
+  </div>
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>
