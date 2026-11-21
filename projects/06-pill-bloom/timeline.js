@@ -1,30 +1,24 @@
 // ════════════════════════════════════════════════════════════════
-//  导演文件：节奏 / 时长 / 缓动 / 段落顺序 只改这里
-//  ACTS：幕名 → 起始秒；「结束」= 片长
-//  createState：画面所需的全部可动画状态（GSAP 唯一驱动对象）
+//  药丸开花 · 10s · 固定机位（无推镜）· 药丸 = 01 原尺寸原位置
+//  从无到有：表皮上一波波长出郁金香（左→右）→ 盛开轻摆 → 花瓣依次脱落（左→右）
+//  → 花瓣绕着药丸顺时针漫天回旋（前半圈从药丸前面经过、后半圈从后面绕过）
 // ════════════════════════════════════════════════════════════════
 import { createTimeline } from '../../core/timeline.js';
 
 export const ACTS = {
-  出现: 0,
-  展开: 1.5,
-  流动: 3.0,
-  收束: 6.0,
-  结束: 8.0,
+  静: 0,
+  生长: 0.3,    // 每朵约 1s：破皮 → 茎沿法线长出 → 叶展开 → 花苞弹出 → 微开；整体 2.2s 从左扫到右
+  盛开: 3.6,    // 满开，微风轻摆
+  脱落: 4.1,    // 花瓣依次脱落（1.1s 从左扫到右），茎叶留在药丸上
+  飞舞: 4.6,    // 花瓣汇入回旋，越转越开，铺满天空
+  结束: 10.0,
 };
 
 export function createState() {
-  return { enter: 0, spread: 0, settle: 0, zoom: 1 };
+  return {};
 }
 
 export function buildTimeline(S) {
-  const { T, finish } = createTimeline(S, ACTS);
-
-  // 动作重叠接力：下一个动作在上一个完成约 60–70% 时开始
-  T({ enter: 0 }, { enter: 1, duration: 1.2, ease: 'back.out(1.4)' }, '出现');
-  T({ spread: 0 }, { spread: 1, duration: 1.4, ease: 'power3.inOut' }, '展开-=0.4');
-  T({ settle: 0 }, { settle: 1, duration: 1.6, ease: 'expo.out' }, '收束');
-  T({ zoom: 1 }, { zoom: 1.04, duration: ACTS.结束, ease: 'sine.inOut' }, 0);   // 几乎察觉不到的推镜
-
+  const { finish } = createTimeline(S, ACTS);
   return finish();
 }

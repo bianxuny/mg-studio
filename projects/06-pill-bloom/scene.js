@@ -1,49 +1,153 @@
-// ════════════════════════════════════════════════════════════════
-//  画面层：只负责「画什么」，render(t) 只依赖 t 和 S → 可逐帧精确导出
-//  规则：不用 Math.random / Date.now（用 rng(seed)）；每次 save/restore 后重置 globalAlpha
-// ════════════════════════════════════════════════════════════════
+// 药丸开花 —— 画面层
+// 药丸 = 01 的 Figma 原件（同尺寸同位置）；郁金香沿表皮法线生长（B1 轮廓茂密）；花瓣脱落后绕药丸回旋
 import { ACTS } from './timeline.js';
-import { rng, clamp, lerp, ss, TAU, rgba } from '../../core/math.js';
-import { drawGlyph } from '../../core/sprites.js';
+import { rng, clamp, lerp, ss, backOut, TAU, DEG } from '../../core/math.js';
 import { createIso, drawIsoGrid } from '../../core/iso.js';
 import { PALETTE as P } from '../../core/palette.js';
+import { loadPillSprite, drawPill } from '../../core/elements/pill.js';
+import { drawPetal, PETAL_BLUES } from '../../core/elements/petal.js';
+import { tulipShapes } from '../../core/elements/tulip.js';
+import { CAPSULE, sampleCapsule, project } from './surface.js';
 
 export const CONFIG = {
-  count: 240,       // 粒子数量
-  radius: 40,       // 轨道半径（世界单位）
+  pillScale: 0.95,        // 同 01（每设计单位 0.95 个 Figma 单位）
+  minD: 1.75,             // 花之间的最小间距（Figma 单位）
+  flowerSize: 0.15,       // 花相对药丸的大小
+  backAlpha: 0.72,        // 背面的花整体不透明度（远淡近实）
+  petalsPer: 12,          // 每朵花脱落的花瓣数
+  orbit: [1.25, 3.6],     // 回旋半径范围（× 药丸半长）；越靠里越密
+  orbitFlat: 0.36,        // 回旋椭圆的扁度（等距视角）
+  orbitLayer: 1.0,        // 回旋上下起伏（× 药丸半长）
+  petalGrow: 2.1,         // 花瓣飞起后放大倍数（越靠近镜头越大，看得清翻滚）
 };
+// B1：轮廓边缘密、正对镜头的一面疏、底面再减 35%
+const density = n => { let d = lerp(0.1, 1, Math.pow(1 - Math.abs(n.nz), 0.9)); if (n.ny < -0.35) d *= 0.65; return d; };
 
-export async function createScene(canvas, S, F) {
+const cache = new Map();
+function shape(o, bend, stem, tone) {
+  const key = `${o}|${bend}|${stem}|${tone}`;
+  if (!cache.has(key)) {
+    const T = tulipShapes(o, { bend, stem, tone }), groups = {};
+    for (const p of T.parts) (groups[p.layer] ||= []).push({ ...p, path: new Path2D(p.d) });
+    cache.set(key, { ...T, groups });
+  }
+  return cache.get(key);
+}
+
+export async function createScene(canvas) {
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
-  const { iso, u } = createIso(W, H, { originY: 0.66 });
+  const { iso, u } = createIso(W, H, { originX: 0.5, originY: 0.7 });
+  const sprite = await loadPillSprite();
+  const k = CONFIG.pillScale * u;                       // 每 Figma 单位像素（同 01）
+  const C = iso(0, 36, 0);                              // 01 的药丸位置
+  const half = (CAPSULE.Lc / 2 + CAPSULE.r) * k;        // 药丸半长（像素）
 
-  // 预生成：所有随机量在这里一次算好（同一 seed → 每帧一致）
-  const r = rng(7);
-  const dots = Array.from({ length: CONFIG.count }, () => ({
-    th: r() * TAU, rr: CONFIG.radius * (0.85 + r() * 0.3), h: 18 + r() * 10,
-    ch: r() < 0.5 ? '0' : '1', col: [P.green, P.green2, P.green3][Math.floor(r() * 3)], v: 0.8 + r() * 0.4,
-  }));
+  // ── 花：表皮撒点（B1）+ 生长 / 脱落时刻（都从左到右）──
+  const r = rng(105);
+  const span = CAPSULE.Lc + 2 * CAPSULE.r;
+  const flowers = sampleCapsule({ minD: CONFIG.minD, density, seed: 5 }).map(p => {
+    const q = r(), ax = (p.t + span / 2) / span;
+    return { ...p, ax, o: q < 0.15 ? 0 : q < 0.45 ? 0.5 : 1, s: 0.72 + r() * 0.28, bend: Math.round((r() - 0.5) * 6) / 5,
+      stem: [0.8, 0.9, 1.0][Math.floor(r() * 3)], tone: r() < 0.2 ? 1 : r() < 0.25 ? -1 : 0, ph: r() * TAU,
+      tg: ACTS.生长 + 2.2 * ax + r() * 0.35, td: ACTS.脱落 + 1.1 * ax + r() * 0.2 };
+  }).sort((a, b) => a.z - b.z);
+  // 每朵花在屏幕上的固定姿态
+  for (const f of flowers) {
+    const s = project(f, C, k), sh = shape(1, f.bend, f.stem, f.tone);
+    Object.assign(f, { sx: s.x, sy: s.y, rot: s.ang + Math.PI / 2, kt: CONFIG.flowerSize * k * f.s, fy: lerp(0.42, 1, s.f), gx: sh.ground[0], gy: sh.ground[1], L: sh.L });
+    // 花头中心（局部 (0, -5)）→ 屏幕，用于花瓣出发点
+    const dx = f.kt * (0 - f.gx), dy = f.kt * f.fy * (-5 - f.gy), c = Math.cos(f.rot), sn = Math.sin(f.rot);
+    f.hx = f.sx + c * dx - sn * dy; f.hy = f.sy + sn * dx + c * dy;
+    f.nx = Math.cos(s.ang); f.ny = Math.sin(s.ang);
+  }
+  console.log('[pill-bloom] flowers', flowers.length);
+
+  // ── 花瓣：每朵花 petalsPer 片，脱落 → 顺着法线飞出 → 汇入绕药丸的回旋 ──
+  const R2 = rng(77), [r0, r1] = CONFIG.orbit;
+  const petals = [];
+  for (const f of flowers) for (let j = 0; j < CONFIG.petalsPer; j++) {
+    const rf = r0 + Math.pow(R2(), 1.5) * (r1 - r0);
+    petals.push({
+      f, td: f.td + j * 0.025, rf,
+      ang0: Math.atan2((f.hy - C[1]) / CONFIG.orbitFlat, f.hx - C[0]) + (R2() - 0.5) * TAU * 0.8,
+      w: 1.15 / Math.sqrt(rf / r0), roll: (R2() - 0.5) * 0.4,
+      lay: (R2() - 0.5) * 2 * CONFIG.orbitLayer * half, layF: 0.5 + R2() * 0.7,
+      v: (0.5 + R2()) * half * 0.6, spread: (R2() - 0.5) * 1.2,
+      spin: (R2() - 0.5) * 7, flipF: 3 + R2() * 4, ph: R2() * TAU, a: 0.65 + R2() * 0.35,
+      len: f.kt * (5.6 + R2() * 2.6), wob: (R2() - 0.5) * 1.2, tones: PETAL_BLUES[Math.floor(R2() * PETAL_BLUES.length)],
+    });
+  }
+  function petalState(p, t) {
+    const e = t - p.td; if (e <= 0) return null;
+    const f = p.f, ca = Math.cos(p.spread), sa = Math.sin(p.spread);
+    const dx = f.nx * ca - f.ny * sa, dy = f.nx * sa + f.ny * ca;            // 顺着法线、略微散开
+    const go = 1 - Math.exp(-e * 1.8);
+    const fx = f.hx + dx * p.v * go, fy = f.hy + dy * p.v * go - 6 * e * e;  // 先飞出，再被风托起
+    const grow = 1 + 0.12 * ss(clamp((t - ACTS.飞舞) / 4));                  // 回旋越转越开
+    const th = p.ang0 + p.w * e, R = p.rf * half * grow;
+    let ox = R * Math.cos(th), oy = R * CONFIG.orbitFlat * Math.sin(th) + p.lay * Math.cos(e * p.layF + p.ph);
+    const cr = Math.cos(p.roll), sr = Math.sin(p.roll);
+    [ox, oy] = [ox * cr - oy * sr, ox * sr + oy * cr];
+    const kb = ss(clamp(e / 1.7));
+    const x = lerp(fx, C[0] + ox, kb), y = lerp(fy, C[1] + oy, kb);
+    const depth = Math.sin(th);
+    const front = kb < 0.5 ? f.z >= 0 : depth > 0;
+    const alpha = p.a * ss(clamp(e / 0.12)) * lerp(1, 0.55 + 0.45 * (depth + 1) / 2, kb);
+    // 回旋中花瓣顺着轨道方向（切线）飘，带一点摆动；飞出时自由翻滚
+    const tang = Math.atan2(R * CONFIG.orbitFlat * Math.cos(th), -R * Math.sin(th)) + p.roll + Math.PI / 2;
+    const ang = lerp(p.spin * e + p.ph, tang + p.wob + 0.4 * Math.sin(e * 2 + p.ph), kb);
+    return { x, y, front, alpha, size: p.len * lerp(1, CONFIG.petalGrow * (0.75 + 0.25 * (depth + 1) / 2), kb), ang, flip: Math.cos(e * p.flipF + p.ph) };
+  }
+
+  // ── 画一朵：生长（茎沿法线长出 → 叶 → 花苞 → 微开）· 脱落后只剩茎叶 ──
+  function tulip(c, f, t) {
+    const e = t - f.tg; if (e <= 0) return;
+    const oNow = Math.round(lerp(0, f.o, ss(clamp((e - 0.55) / 0.45))) * 20) / 20;
+    const sh = shape(oNow, f.bend, f.stem, f.tone), L = f.L;
+    const headA = 1 - ss(clamp((t - f.td) / 0.15));
+    const ed = t - f.td, kick = ed > 0 ? 7 * Math.exp(-ed * 3) * Math.sin(ed * 9) : 0;      // 花瓣离开时茎轻轻弹一下
+    const sway = 1.2 * Math.sin(t * 1.4 + f.ph) * clamp(e - 0.9) + kick;
+    c.save(); c.translate(f.sx, f.sy); c.rotate(f.rot + sway * DEG); c.scale(f.kt, f.kt * f.fy); c.translate(-f.gx, -f.gy);
+    const fill = (g, a = 1) => { for (const p of sh.groups[g] || []) {
+      if (p.stroke) { c.globalAlpha = a * (p.opacity ?? 1); c.strokeStyle = p.stroke; c.lineWidth = p.width; c.lineCap = 'round'; c.stroke(p.path); }
+      else { c.globalAlpha = a; c.fillStyle = p.fill; c.fill(p.path); } } };
+    const scaled = (g, k2, ox, oy) => { if (k2 <= 0.01) return; c.save(); c.translate(ox, oy); c.scale(k2, k2); c.translate(-ox, -oy); fill(g); c.restore(); };
+    const stemK = ss(clamp(e / 0.42));
+    scaled('leafL', backOut(clamp((e - 0.2) / 0.36)), ...sh.leafL);
+    c.save(); c.beginPath(); c.rect(-12, L * (1 - stemK) - 0.2, 24, L * stemK + 1); c.clip(); fill('stem'); c.restore();
+    scaled('leafR', backOut(clamp((e - 0.3) / 0.36)), ...sh.leafR);
+    const headK = backOut(clamp((e - 0.36) / 0.36));
+    if (headK > 0.01 && headA > 0.004) {
+      c.save(); c.translate(0, L * (1 - stemK)); c.scale(headK, headK);
+      for (const g of ['inner', 'back', 'sideL', 'sideR', 'front']) fill(g, headA);
+      c.restore();
+    }
+    c.restore(); c.globalAlpha = 1;
+  }
+
+  const off = document.createElement('canvas'); off.width = W; off.height = H; const octx = off.getContext('2d');
+  function petalsLayer(t, front) {
+    for (const p of petals) {
+      const s = petalState(p, t); if (!s || s.front !== front) continue;
+      drawPetal(ctx, s.x, s.y, s.size, s.ang, s.flip, p.tones, s.alpha);
+    }
+  }
 
   function render(t) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     ctx.fillStyle = P.white; ctx.fillRect(0, 0, W, H);
-    const z = S.zoom; ctx.translate(W / 2, H * 0.58); ctx.scale(z, z); ctx.translate(-W / 2, -H * 0.58);
-
-    drawIsoGrid(ctx, iso, u);
-
-    // 示例：0/1 从中心展开成环，沿环流动，最后收束落地
-    for (const d of dots) {
-      const rad = d.rr * S.spread * (1 - 0.6 * S.settle);
-      const th = d.th + t * 0.8 * d.v;
-      const [x, y, depth] = iso(Math.cos(th) * rad, lerp(d.h, 0, S.settle) * S.enter, Math.sin(th) * rad);
-      const a = S.enter * clamp(0.45 + (depth + 60) / 140);   // 远淡近实
-      drawGlyph(ctx, d.ch, d.col, x, y, 2.4 * u, a);
-    }
-
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+    drawIsoGrid(ctx, iso, u, { extent: 84, color: P.grid });
+    // 背面的花（被药丸挡住根部）
+    octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, W, H);
+    for (const f of flowers) if (f.z < 0) tulip(octx, f, t);
+    ctx.globalAlpha = CONFIG.backAlpha; ctx.drawImage(off, 0, 0); ctx.globalAlpha = 1;
+    petalsLayer(t, false);
+    drawPill(ctx, sprite, C[0], C[1], k);
+    for (const f of flowers) if (f.z >= 0) tulip(ctx, f, t);
+    petalsLayer(t, true);
+    ctx.globalAlpha = 1;
   }
-
   return { render };
 }
