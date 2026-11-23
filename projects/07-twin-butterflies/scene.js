@@ -1,4 +1,4 @@
-// 蝴蝶落药丸 —— 画面层
+// 双蝶落药丸 —— 画面层
 // 药丸 = 01/06 同尺寸同位置；两只蝴蝶（一蓝一紫，花瓣）：花瓣沿弧线飘行，半路就地「幻化」成蝴蝶，绕药丸交错飞，交会时同时扇快，最后侧面落在药丸上；飞行轨迹画成渐隐丝带
 import { ACTS } from './timeline.js';
 import { rng, gauss, clamp, lerp, ss, inOut, TAU, DEG } from '../../core/math.js';
