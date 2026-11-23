@@ -2,7 +2,7 @@
 // 蝴蝶从画面底部飞到正中，之后在画面里不动，笔直向上飞。
 // 上升感来自相对运动：翅边飘落的花瓣向下流，加速时流得更快。
 import { ACTS } from './timeline.js';
-import { rng, clamp, lerp, ss, TAU, DEG } from '../../core/math.js';
+import { rng, clamp, lerp, ss, inOut, TAU, DEG } from '../../core/math.js';
 import { createIso } from '../../core/iso.js';
 import { PALETTE as P } from '../../core/palette.js';
 import { drawPetal } from '../../core/elements/petal.js';
@@ -25,10 +25,10 @@ export const CONFIG = {
   rise: 2.2,              // 蝴蝶从画面底部飞到正中所用时间（秒）
 
   flapHz: [1.7, 2.3, 2.9],// 振翅频率：起飞 → 巡航 → 冲刺（幅度比频率变化更明显，才像「用力扇」而不是「扇得急」）
-  wing: { mid: 30, amp: 28 },   // 翅膀抬起角（°）：以 mid 为中心、振幅 amp
-  down: 0.6,              // 一个扇翅周期里「抬起」占的比例（>0.5 = 抬得慢、压得快，像真的在扇）
+  wing: { mid: 31, amp: 32 },   // 翅膀抬起角（°）：以 mid 为中心、振幅 amp
+  flap: { up: 0.52, hold: 0.1 },  // 一个周期里：抬起占的比例 / 在最高处短暂停留（0.1 = 收翅滑翔的瞬间）
   bob: 2.0,               // 身体随振翅上下起伏（世界单位）
-  shed: 300,              // 翅边飘落花瓣数量
+  shed: 820,              // 翅边飘落花瓣数量
 };
 
 export async function createScene(canvas) {
@@ -42,7 +42,7 @@ export async function createScene(canvas) {
 
   // ── 速度 / 位移 / 振翅相位（表驱动，逐帧确定性）──
   const vAt = t => {
-    const base = CONFIG.base * sm((t - 0.1) / 1.6) * (1 - 0.84 * sm((t - 7.9) / 1.6));
+    const base = CONFIG.base * sm((t - 0.1) / 1.6) * (1 - 0.45 * sm((t - 7.6) / 1.9));
     return CONFIG.bumps.reduce((v, [c, w, a]) => v + a * Math.exp(-(((t - c) / w) ** 2)), base);
   };
   const speedAt = t => CONFIG.speed * vAt(t);
@@ -56,10 +56,12 @@ export async function createScene(canvas) {
 
   // ── 振翅：抬得慢、压得快（不对称），每次扇动的幅度略有起伏，不是节拍器 ──
   const wave = p => {                                             // 相位 → -1..1（-1 = 翅压到最低，1 = 抬到最高）
-    const x = ((p / TAU) % 1 + 1) % 1, d = CONFIG.down;
-    return x < d ? lerp(-1, 1, sm(x / d)) : lerp(1, -1, sm((x - d) / (1 - d)));
+    const x = ((p / TAU) % 1 + 1) % 1, { up, hold } = CONFIG.flap;
+    if (x < up) return lerp(-1, 1, inOut(x / up));                // 抬：慢慢展开
+    if (x < up + hold) return 1;                                  // 顶点短暂停留（滑翔的一瞬）
+    return lerp(1, -1, inOut((x - up - hold) / (1 - up - hold))); // 压：有力度，但两端都是缓的
   };
-  const wobble = t => 1 + 0.07 * Math.sin(t * 1.7 + 0.4) + 0.05 * Math.sin(t * 2.9 + 1.3);   // 幅度上的自然起伏
+  const wobble = t => 1 + 0.05 * Math.sin(t * 1.7 + 0.4) + 0.03 * Math.sin(t * 2.9 + 1.3);   // 幅度上的自然起伏
   const strokeAt = t => wave(tab(Ph, t));
   const alphaAt = t => clamp(CONFIG.wing.mid + CONFIG.wing.amp * (1 + 0.45 * rush(t)) * wobble(t) * strokeAt(t), 2, 80) * DEG;
   // 身体起伏：下压到底之后微微提起；往上爬升那一段起伏更大（一下一下蹬上去的感觉）
@@ -76,8 +78,8 @@ export async function createScene(canvas) {
   for (let j = 0; j < CONFIG.shed; j++) {
     const ts = 0.35 + RS() * (END - 0.7), it = list[edgeIdx[Math.floor(RS() * edgeIdx.length)]]; place(it, ts, tmp);
     shed.push({ ts, x0: cx + tmp.sx, y0: cyAt(ts) + bobAt(ts) + tmp.sy, vx: (tmp.sx > 0 ? 1 : -1) * (6 + RS() * 20) + (RS() - 0.5) * 8,
-      life: 2.4 + RS() * 2.2, par: 0.85 + RS() * 0.15, tones: it.tone, size: PETAL * (1.1 + RS() * 0.6),
-      spin: (RS() - 0.5) * 5, ph: RS() * TAU, a: 0.4 + RS() * 0.4 });
+      life: 2.8 + RS() * 2.6, par: 0.85 + RS() * 0.15, tones: it.tone, size: PETAL * (1.0 + RS() * 0.65),
+      spin: (RS() - 0.5) * 5, ph: RS() * TAU, a: 0.55 + RS() * 0.4 });
   }
 
   function render(t) {
