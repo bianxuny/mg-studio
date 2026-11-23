@@ -11,7 +11,7 @@ const PAL = {
   purple: { in: ['#6929C4', '#8A3FFC'], mid: ['#8A3FFC', '#A56EFF'], out: ['#A56EFF', '#BE95FF', '#D4BBFF'], body: ['#491D8B', '#31135E'] },
 };
 
-export function loadButterfly({ seed = 17, spacing = 14, drifters = 130, softEdge = 60, hues = 'blue' } = {}) {
+export function loadButterfly({ seed = 17, spacing = 14, drifters = 130, softEdge = 60, hues = 'blue', mirror = false } = {}) {
   const T = Object.fromEntries(Object.entries(PAL[hues]).map(([k, a]) => [k, a.map(petalTones)]));
   const paths = SVG.paths.map(([d]) => new Path2D(d));
   const ctx = document.createElement('canvas').getContext('2d');
@@ -55,6 +55,8 @@ export function loadButterfly({ seed = 17, spacing = 14, drifters = 130, softEdg
     }
     return out;
   });
+  // 左右完全对称：只用左翼，把花瓣镜像到右翼（原稿两翼略有差别，静止时容易被看成「歪」）
+  if (mirror) wings[1] = wings[0].map(p => ({ ...p, side: 1, x: 2 * hx - p.x, nx: -p.nx }));
   // 身体：一条细线
   const body = [], by0 = hy - 130, by1 = hy + 150;
   for (let i = 0; i < 24; i++) { const t = i / 23, y = lerp(by0, by1, t), w = Math.sin(Math.PI * (0.1 + 0.9 * t)); body.push({ side: 0, x: hx + gauss(R) * 3, y, e: 1, size: 1.0 + 0.45 * w, tone: pick(T.body), alpha: 0.95, flip: 0.9, ph: R() * TAU, lag: 0, drift: false }); }
