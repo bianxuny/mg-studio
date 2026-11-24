@@ -1,5 +1,6 @@
-// 蝶破穹顶 —— 画面层（草稿 v2：平顶玻璃平台 + 多段冲刺 + 翅边飘落花瓣）
-// 阶段：玻璃平台显形 → 蝴蝶两段提速再一次冲刺 → 撞击（白闪 + 裂纹）→ 整块玻璃崩成碎片落下 → 蝴蝶穿出飞走
+// 蝶破穹顶 —— 画面层（草稿 v3）
+// 天空是一整片水平的玻璃天顶，从左到右没有边界（近边线横贯全幅）；
+// 蝴蝶在下方的白空中两段提速 → 后撤蓄力 → 极快地撞穿天顶 → 玻璃向四周崩开、彩色的折射碎片落下 → 蝴蝶冲出画面
 import { ACTS } from './timeline.js';
 import { rng, clamp, lerp, ss, TAU, DEG, rgba } from '../../core/math.js';
 import { createIso } from '../../core/iso.js';
@@ -9,20 +10,29 @@ import { CAPSULE } from '../../core/elements/capsule-surface.js';
 import { loadButterfly, bfPetals, bfPlace } from './butterfly.js';
 
 const sm = x => ss(clamp(x));
-const R2 = Math.SQRT1_2, K30 = Math.cos(Math.PI / 6), S30 = Math.sin(Math.PI / 6);
+const R2 = Math.SQRT1_2;
+const pow2 = x => x * x, pow3 = x => x * x * x;
 
 export const CONFIG = {
   pillScale: 0.95,
   wingspan: 0.4,
   el: 45,
-  slab: { S: 29, cy: 0.30, n: 12, thick: 1.1 },   // 平顶玻璃平台：正方形薄板，S = 半边长（世界单位）
-  hit: [0.30, 0.30],                               // 撞点（×S；X = Z 所以屏幕上落在正中）
-  glass: { line: '#78A9FF', fill: '#A6C8FF', edge: '#D0E2FF' },
-  base: 190, bumps: [[1.9, 0.55, 380], [3.5, 0.6, 460]],   // 底速 + 两段钟形提速
-  flapHz: [2.2, 3.3, 2.7],
+  ceil: { y: 0.335, depth: 0.16, thick: 0.012 },   // 天顶近边线的高度 / 可见玻璃面的纵深 / 板厚（都占画面高）
+  hit: { dx: 0.0, dy: 0.022 },                      // 撞点相对近边线的位置（dx = 横向偏移；dy = 上方多少）
+  glass: { edge: '#E8EEF7', line: '#FFFFFF' },
+  // 蝴蝶的位置关键点：[秒, 纵向位置（占画面高）, 到这一点用的缓动]
+  path: [
+    [0.0, 0.95, 'io'], [1.2, 0.92, 'io'],
+    [2.4, 0.80, 'in'],       // 第一段提速
+    [3.25, 0.755, 'out'],    // 滑一下
+    [4.10, 0.60, 'in'],      // 第二段提速
+    [4.55, 0.645, 'io'],     // 后撤蓄力（往回沉一点）
+    [4.85, null, 'in3'],     // 总攻：极快撞穿（null = 自动填撞点）
+  ],
+  flapHz: [2.0, 3.6],
   wing: { mid: 30, amp: 28 },
   down: 0.6,
-  shed: 520,
+  shed: 560,
 };
 
 export async function createScene(canvas) {
@@ -33,104 +43,122 @@ export async function createScene(canvas) {
   const B = loadButterfly({ seed: 17, spacing: 18, drifters: 90, hues: 'blue', mirror: true }), BF = bfPetals(B), list = BF.list;
   const s = (PILL_LEN * CONFIG.wingspan) / B.span, PETAL = 46 * s, el = CONFIG.el * DEG;
   const cx = W / 2, A = ACTS, END = A.结束;
-  const S = CONFIG.slab.S * u, Yc = H * CONFIG.slab.cy, N = CONFIG.slab.n;
-  const planeP = (x, z) => [cx + (x - z) * K30, Yc + (x + z) * S30];
-  const HIT = planeP(CONFIG.hit[0] * S, CONFIG.hit[1] * S);
-  const panels = [];
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    const x0 = -S + (2 * S * i) / N, x1 = -S + (2 * S * (i + 1)) / N;
-    const z0 = -S + (2 * S * j) / N, z1 = -S + (2 * S * (j + 1)) / N;
-    const q = [planeP(x0, z0), planeP(x1, z0), planeP(x1, z1), planeP(x0, z1)];
-    panels.push({ q, gx: (q[0][0] + q[2][0]) / 2, gy: (q[0][1] + q[2][1]) / 2 });
-  }
-  const outline = [planeP(-S, -S), planeP(S, -S), planeP(S, S), planeP(-S, S)];
-  const RS = rng(41), shards = [];
-  for (const p of panels) for (const tri of [[p.q[0], p.q[1], p.q[2]], [p.q[0], p.q[2], p.q[3]]]) {
-    const gx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, gy = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
-    const dx = gx - HIT[0], dy = gy - HIT[1], dl = Math.hypot(dx, dy) || 1, sp = 70 + RS() * 260;
-    shards.push({ gx, gy, pts: tri.map(([x, y]) => [x - gx, y - gy]), vx: (dx / dl) * sp + (RS() - 0.5) * 90,
-      vy: (dy / dl) * sp - 40 - RS() * 120, spin: (RS() - 0.5) * 10, life: 2.1 + RS() * 1.9, sway: RS() * TAU });
-  }
-  const sparks = Array.from({ length: 80 }, () => ({ a: RS() * TAU, sp: 120 + RS() * 400, life: 0.6 + RS() * 0.9, size: 1.2 + RS() * 2 }));
 
-  const TIM = A.撞击;
-  const rawV = t => {
-    if (t < 1.0) return 0;
-    const base = CONFIG.base * sm((t - 1.0) / 0.9);
-    const b = CONFIG.bumps.reduce((v, [c, w, a]) => v + a * Math.exp(-(((t - c) / w) ** 2)), base);
-    return t < TIM ? b * (1 + 0.9 * sm((t - (TIM - 1.0)) / 0.8)) : 0;
-  };
-  const DT = 1 / 240, I = [0], Ph = [0];
-  const hz = t => lerp(CONFIG.flapHz[0], CONFIG.flapHz[1], clamp(rawV(t) / 480));
-  for (let t = 0; t < END + 0.5; t += DT) { I.push(I[I.length - 1] + rawV(t) * DT); Ph.push(Ph[Ph.length - 1] + TAU * hz(t) * DT); }
-  const tab = (arr, t) => { const i = clamp(t / DT, 0, arr.length - 2), a = Math.floor(i); return lerp(arr[a], arr[a + 1], i - a); };
-  const startY = H * 0.93, scale = (startY - HIT[1]) / tab(I, TIM);
+  // ── 天顶的屏幕位置 ──
+  const yE = H * CONFIG.ceil.y;                          // 近边线
+  const depth = H * CONFIG.ceil.depth;                   // 可见玻璃面往上延伸的距离
+  const HIT = { x: cx + CONFIG.hit.dx * W, y: yE - CONFIG.hit.dy * H };
+  CONFIG.path[CONFIG.path.length - 1][1] = HIT.y / H;
+
+  // ── 蝴蝶路径：关键点 + 每段缓动 ──
+  const EASE = { io: sm, out: x => 1 - pow2(1 - x), in: pow2, in3: pow3 };
   const yAt = t => {
-    if (t <= TIM) return HIT[1] + (tab(I, TIM) - tab(I, t)) * scale;
-    const dt = t - TIM, v = lerp(1150, 980, sm(dt / 1.2));
-    return HIT[1] - (1150 * dt + (v - 1150) * dt * 0.5);
+    const K = CONFIG.path;
+    if (t <= K[0][0]) return K[0][1] * H;
+    for (let i = 1; i < K.length; i++) if (t <= K[i][0]) {
+      const [t0, y0] = K[i - 1], [t1, y1] = K[i], k = clamp((t - t0) / (t1 - t0));
+      return lerp(y0, y1, EASE[K[i][2]](k)) * H;
+    }
+    // 穿破之后：一冲 → 减速 → 匀速飞走（出画）
+    const T1 = K[K.length - 1][0], dt = t - T1;
+    const v = lerp(1700, 950, sm(dt / 0.5));
+    return HIT.y - (1700 * dt + (v - 1700) * dt * 0.5);
   };
+  const speedAt = t => Math.abs(yAt(t + 0.004) - yAt(t - 0.004)) / 0.008;   // px/s，用来带振翅和花瓣密度
 
-  // ── 振翅（08 同款：抬得慢、压得快）；速度越快扇得越用力 ──
+  // ── 振翅相位（随速度）──
+  const DT = 1 / 240, Ph = [0];
+  for (let t = 0; t < END + 0.4; t += DT) Ph.push(Ph[Ph.length - 1] + TAU * lerp(CONFIG.flapHz[0], CONFIG.flapHz[1], clamp(speedAt(t) / 1500)) * DT);
+  const tab = (arr, t) => { const i = clamp(t / DT, 0, arr.length - 2), a = Math.floor(i); return lerp(arr[a], arr[a + 1], i - a); };
   const wave = p => { const x = ((p / TAU) % 1 + 1) % 1, d = CONFIG.down;
     return x < d ? lerp(-1, 1, sm(x / d)) : lerp(1, -1, sm((x - d) / (1 - d))); };
-  const wobble = t => 1 + 0.06 * Math.sin(t * 1.8 + 0.5);
-  const alphaAt = t => clamp(CONFIG.wing.mid + CONFIG.wing.amp * wobble(t) * wave(tab(Ph, t)) * (t < 1.4 ? 0.6 : 1), 2, 80) * DEG;
+  const alphaAt = t => clamp(CONFIG.wing.mid + CONFIG.wing.amp * (1 + 0.3 * clamp(speedAt(t) / 2000)) * wave(tab(Ph, t)), 2, 82) * DEG;
   const RIGHT = [R2, 0, -R2], FWD = [0, 1, 0], UP = [R2, 0, R2];
   const place = (it, t, out) => bfPlace(it, BF.rootF, { alpha: alphaAt(t), right: RIGHT, fwd: FWD, up: UP, s, el }, out);
 
-  // ── 翅边飘落的花瓣：在翅膀边缘生成，之后留在画面里往下飘（蝴蝶冲得快 → 自然拖在身后）──
+  // ── 天顶碎裂：撞点周围的玻璃崩成不规则三角碎片 ──
+  const RS = rng(41);
+  const HIT_T = A.撞击, shards = [];
+  const shardCols = ['#FFB27A', '#FFD9A0', '#8FE8C6', '#A9D6FF', '#E3B7FF', '#FFFFFF'];
+  for (let i = 0; i < 130; i++) {
+    const ang = RS() * TAU, rr = Math.pow(RS(), 0.55) * 1.0;
+    const px = HIT.x + Math.cos(ang) * rr * W * 0.20, py = HIT.y - 6 + Math.sin(ang) * rr * 34;
+    const size = (14 + RS() * 46) * (0.7 + rr);
+    const tri = [[0, 0], [size * (0.6 + RS() * 0.8), -size * (0.2 + RS() * 0.5)], [-size * (0.4 + RS() * 0.6), -size * (0.3 + RS() * 0.6)]];
+    shards.push({ px, py, tri, vx: Math.cos(ang) * (140 + RS() * 460), vy: Math.sin(ang) * (70 + RS() * 220) - 60 - RS() * 160,
+      spin: (RS() - 0.5) * 12, life: 2.2 + RS() * 2.0, sway: RS() * TAU, col: shardCols[Math.floor(RS() * shardCols.length)] });
+  }
+  const sparks = Array.from({ length: 90 }, () => ({ a: RS() * TAU, sp: 180 + RS() * 520, life: 0.5 + RS() * 0.8, size: 1.2 + RS() * 2.2 }));
+
+  // ── 翅边飘落花瓣（速度越快，掉得越密）──
   const RP = rng(53), tmp = {}, shed = [];
   const edgeIdx = list.map((p, i) => i).filter(i => list[i].wing && (list[i].e < 0.45 || list[i].drift));
   for (let j = 0; j < CONFIG.shed; j++) {
-    const ts = 1.0 + RP() * (END - 1.4), it = list[edgeIdx[Math.floor(RP() * edgeIdx.length)]];
+    let ts = 1.0 + RP() * (END - 1.4);
+    if (RP() < 0.35) ts = 4.2 + RP() * 0.65;                       // 总攻那一下格外密
+    const it = list[edgeIdx[Math.floor(RP() * edgeIdx.length)]];
     place(it, ts, tmp);
-    shed.push({ ts, x0: cx + tmp.sx, y0: yAt(ts) + tmp.sy, vx: (tmp.sx > 0 ? 1 : -1) * (8 + RP() * 26) + (RP() - 0.5) * 10,
+    shed.push({ ts, x0: cx + tmp.sx, y0: yAt(ts) + tmp.sy, vx: (tmp.sx > 0 ? 1 : -1) * (10 + RP() * 30) + (RP() - 0.5) * 12,
       life: 2.6 + RP() * 2.4, tones: it.tone, size: PETAL * (0.95 + RP() * 0.6), spin: (RP() - 0.5) * 5, ph: RP() * TAU,
       a: 0.45 + RP() * 0.4 });
   }
 
-  // ── 绘制 ──
-  function drawSlab(t) {
-    const op = sm((t - A.显现) / 1.3) * (1 - sm((t - A.碎裂 + 0.04) / 0.1));
-    if (op <= 0.003) return;
-    const fresh = 0.55 + 0.45 * sm((t - A.显现) / 2.0);
+  // ── 天顶：横贯全幅的玻璃面 + 阳光折射的彩色 + 撞出的洞 ──
+  const SPEC = ['#FFB27A', '#FFD9A0', '#8FE8C6', '#A9D6FF', '#E3B7FF'];   // 折射色：暖金 → 薄荷 → 冰蓝 → 淡紫（都很淡）
+  function drawCeiling(t) {
+    const a = sm((t - A.显现) / 1.6);
+    if (a <= 0.004) return;
     ctx.save();
-    for (const p of panels) {
-      const shade = 0.035 + 0.05 * sm((p.gy - Yc) / (S * S30) + 0.5);
-      ctx.beginPath(); ctx.moveTo(...p.q[0]); for (let i = 1; i < 4; i++) ctx.lineTo(...p.q[i]); ctx.closePath();
-      ctx.fillStyle = rgba(CONFIG.glass.fill, shade * op); ctx.fill();
+    // 玻璃面：中性灰白的透光，往上淡出（不用淡蓝）
+    const g = ctx.createLinearGradient(0, yE, 0, yE - depth);
+    g.addColorStop(0, 'rgba(224,224,228,0.9)'); g.addColorStop(0.22, 'rgba(240,238,234,0.6)');
+    g.addColorStop(0.6, 'rgba(252,250,246,0.28)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(0, yE - depth, W, depth);
+    // 阳光折射：几道很淡的横向彩虹，缓慢流动
+    for (let i = 0; i < 5; i++) {
+      const yy = yE - depth * (0.12 + 0.16 * i), hh = depth * (0.05 + 0.02 * i), drift = ((t * (9 + i * 5) + i * 260) % (W + 600)) - 300;
+      const lg = ctx.createLinearGradient(drift - 320, 0, drift + 320, 0);
+      lg.addColorStop(0, rgba(SPEC[i % SPEC.length], 0));
+      lg.addColorStop(0.35, rgba(SPEC[i % SPEC.length], 0.20));
+      lg.addColorStop(0.55, rgba(SPEC[(i + 2) % SPEC.length], 0.16));
+      lg.addColorStop(1, rgba(SPEC[i % SPEC.length], 0));
+      ctx.fillStyle = lg; ctx.fillRect(0, yy, W, hh);
     }
-    ctx.save(); ctx.beginPath(); ctx.moveTo(...outline[0]); for (let i = 1; i < 4; i++) ctx.lineTo(...outline[i]); ctx.closePath(); ctx.clip();
-    const g = ctx.createLinearGradient(cx - S * 1.1, Yc - S * 0.7, cx - S * 0.2, Yc + S * 0.5);
-    g.addColorStop(0, rgba('#FFFFFF', 0)); g.addColorStop(0.45, rgba('#FFFFFF', 0.55 * op)); g.addColorStop(1, rgba('#FFFFFF', 0));
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
-    ctx.strokeStyle = rgba(CONFIG.glass.line, 0.32 * fresh * op); ctx.lineWidth = Math.max(0.5, 0.09 * u);
-    ctx.beginPath();
-    for (const p of panels) { ctx.moveTo(...p.q[0]); for (let i = 1; i < 4; i++) ctx.lineTo(...p.q[i]); ctx.closePath(); }
-    ctx.stroke();
-    const th = CONFIG.slab.thick * u;
-    ctx.beginPath();
-    ctx.moveTo(...outline[1]); ctx.lineTo(outline[1][0], outline[1][1] + th);
-    ctx.lineTo(outline[2][0], outline[2][1] + th); ctx.lineTo(...outline[2]);
-    ctx.moveTo(outline[2][0], outline[2][1] + th); ctx.lineTo(outline[3][0], outline[3][1] + th); ctx.lineTo(...outline[3]);
-    ctx.strokeStyle = rgba(CONFIG.glass.line, 0.55 * op); ctx.lineWidth = Math.max(1, 0.18 * u); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(...outline[0]); for (let i = 1; i < 4; i++) ctx.lineTo(...outline[i]); ctx.closePath();
-    ctx.strokeStyle = rgba('#4589FF', 0.55 * op); ctx.lineWidth = Math.max(1.1, 0.22 * u); ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawCracks(t) {
-    const a = sm((t - A.撞击) / 0.1) * (1 - sm((t - A.碎裂) / 0.08));
-    if (a <= 0.01) return;
-    const RC = rng(5);
-    ctx.save(); ctx.strokeStyle = rgba('#FFFFFF', 0.95 * a); ctx.lineWidth = Math.max(1, 0.26 * u);
-    for (let i = 0; i < 10; i++) {
-      const ang = RC() * TAU, len = S * (0.6 + RC() * 1.0); let x = HIT[0], y = HIT[1];
-      ctx.beginPath(); ctx.moveTo(x, y);
-      for (let d = 1; d <= 5; d++) { const r = (d / 5) * len;
-        x = HIT[0] + Math.cos(ang + (RC() - 0.5) * 0.6) * r; y = HIT[1] + Math.sin(ang + (RC() - 0.5) * 0.6) * r * 0.58; ctx.lineTo(x, y); }
-      ctx.stroke();
+    ctx.globalAlpha = 1;
+    // 细闪（玻璃的微小高光）
+    for (let i = 0; i < 26; i++) {
+      const sx = ((i * 173.7) % W), sy = yE - depth * (0.05 + ((i * 0.37) % 0.9)), tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.2 + i));
+      ctx.globalAlpha = tw * 0.5 * a; ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(sx, sy, 1.6, 1.6);
+    }
+    ctx.globalAlpha = 1;
+    // 近边线：一条亮线 + 下方板厚，横贯全幅；撞破后中间断开
+    const brk = sm((t - A.碎裂) / 0.12);
+    const gap = brk * W * 0.24;
+    ctx.strokeStyle = 'rgba(120,130,148,0.72)'; ctx.lineWidth = Math.max(1.6, 0.28 * u);
+    ctx.beginPath(); ctx.moveTo(0, yE); ctx.lineTo(cx - gap, yE); ctx.moveTo(cx + gap, yE); ctx.lineTo(W, yE); ctx.stroke();
+    ctx.strokeStyle = rgba('#FFFFFF', 0.95 * a); ctx.lineWidth = Math.max(1, 0.16 * u);
+    ctx.beginPath(); ctx.moveTo(0, yE - 1.6); ctx.lineTo(cx - gap, yE - 1.6); ctx.moveTo(cx + gap, yE - 1.6); ctx.lineTo(W, yE - 1.6); ctx.stroke();
+    const th = H * CONFIG.ceil.thick;
+    const g2 = ctx.createLinearGradient(0, yE, 0, yE + th);
+    g2.addColorStop(0, 'rgba(214,221,232,0.65)'); g2.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.globalAlpha = a; ctx.fillStyle = g2;
+    ctx.fillRect(0, yE, cx - gap, th); ctx.fillRect(cx + gap, yE, W - (cx + gap), th);
+    ctx.globalAlpha = 1;
+    // 破口：把玻璃擦白（露出天空），边缘是一圈参差的玻璃断面；几秒后渐渐淡掉
+    if (brk > 0) {
+      const rr = W * 0.115 * brk, rimA = brk * (1 - sm((t - A.碎裂 - 1.7) / 1.6));
+      ctx.save(); ctx.beginPath(); ctx.ellipse(cx, yE - rr * 0.26, rr, rr * 0.40, 0, 0, TAU); ctx.fillStyle = P.white; ctx.fill();
+      if (rimA > 0.01) {
+        ctx.beginPath();
+        for (let i = 0; i <= 44; i++) { const a2 = (i / 44) * TAU, j = 1 + 0.10 * Math.sin(i * 2.7) + 0.06 * Math.sin(i * 5.3);
+          const x = cx + Math.cos(a2) * rr * j, y = yE - rr * 0.26 + Math.sin(a2) * rr * 0.40 * j;
+          i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+        ctx.closePath(); ctx.globalAlpha = 0.5 * rimA; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3.2; ctx.stroke();
+        ctx.globalAlpha = 0.8 * rimA; ctx.strokeStyle = rgba(SPEC[0], 0.9); ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.globalAlpha = 0.55 * rimA; ctx.strokeStyle = rgba(SPEC[3], 0.8); ctx.lineWidth = 0.8; ctx.stroke();
+      }
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -139,43 +167,76 @@ export async function createScene(canvas) {
     const age = t - A.碎裂; if (age <= 0 || age > 4.4) return;
     ctx.save();
     for (const sh of shards) {
-      const a = age / sh.life; if (a >= 1) continue;
-      const al = 1 - sm(a);
-      const x = sh.gx + sh.vx * age + Math.sin(age * 2.2 + sh.sway) * 8 * age;
-      const y = sh.gy + sh.vy * age + 430 * age * age;
+      const k = age / sh.life; if (k >= 1) continue;
+      const al = 1 - sm(k);
+      const x = sh.px + sh.vx * age + Math.sin(age * 2.0 + sh.sway) * 10 * age;
+      const y = sh.py + sh.vy * age + 520 * age * age;
       ctx.save(); ctx.translate(x, y); ctx.rotate(sh.spin * age);
-      ctx.beginPath(); ctx.moveTo(...sh.pts[0]); for (let i = 1; i < sh.pts.length; i++) ctx.lineTo(...sh.pts[i]); ctx.closePath();
-      ctx.fillStyle = rgba(CONFIG.glass.fill, 0.30 * al); ctx.fill();
-      ctx.strokeStyle = rgba(CONFIG.glass.edge, 0.75 * al); ctx.lineWidth = 0.9; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(...sh.tri[0]); ctx.lineTo(...sh.tri[1]); ctx.lineTo(...sh.tri[2]); ctx.closePath();
+      ctx.globalAlpha = 0.10 * al; ctx.fillStyle = sh.col; ctx.fill();
+      ctx.globalAlpha = 0.55 * al; ctx.strokeStyle = sh.col; ctx.lineWidth = 2.2; ctx.stroke();   // 彩色折射的边
+      ctx.globalAlpha = 0.9 * al; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 0.9; ctx.stroke();  // 玻璃的白边
       ctx.restore();
     }
     ctx.restore();
   }
 
   function drawSparks(t) {
-    const age = t - A.碎裂; if (age < 0 || age > 1.4) return;
-    ctx.save(); ctx.fillStyle = '#FFFFFF';
-    for (const sp of sparks) { const a = 1 - age / sp.life; if (a <= 0) continue; ctx.globalAlpha = a * 0.9;
-      ctx.beginPath(); ctx.arc(HIT[0] + Math.cos(sp.a) * sp.sp * age * (1 - age * 0.3), HIT[1] + Math.sin(sp.a) * sp.sp * age + 320 * age * age, sp.size, 0, TAU); ctx.fill(); }
+    const age = t - A.碎裂; if (age < 0 || age > 1.2) return;
+    ctx.save(); ctx.globalAlpha = 1;
+    for (const sp of sparks) { const a = 1 - age / sp.life; if (a <= 0) continue;
+      ctx.globalAlpha = a * 0.85; ctx.fillStyle = SPEC[Math.floor(sp.a * 3) % SPEC.length];
+      ctx.beginPath(); ctx.arc(HIT.x + Math.cos(sp.a) * sp.sp * age * (1 - age * 0.3), HIT.y + Math.sin(sp.a) * sp.sp * age + 380 * age * age, sp.size, 0, TAU); ctx.fill(); }
+    ctx.restore();
+  }
+
+  function drawRing(t) {
+    const age = t - A.撞击; if (age < 0 || age > 0.55) return;
+    const rr = W * (0.03 + 0.42 * sm(age / 0.45)), a = 1 - sm(age / 0.55);
+    ctx.save(); ctx.globalAlpha = 0.7 * a; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 5 * a + 1;
+    ctx.beginPath(); ctx.ellipse(HIT.x, HIT.y, rr, rr * 0.30, 0, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = 0.45 * a; ctx.strokeStyle = rgba(SPEC[1], 0.9); ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(HIT.x, HIT.y, rr * 1.06, rr * 0.33, 0, 0, TAU); ctx.stroke();
     ctx.restore();
   }
 
   function drawFlash(t) {
-    const a = t < A.碎裂 ? sm((t - A.撞击) / 0.09) : 1 - sm((t - A.碎裂) / 0.26);
+    const a = t < A.碎裂 ? sm((t - A.撞击) / 0.07) : 1 - sm((t - A.碎裂) / 0.22);
     if (a <= 0.01) return;
-    const g = ctx.createRadialGradient(HIT[0], HIT[1], 0, HIT[0], HIT[1], S * 0.95);
-    g.addColorStop(0, rgba('#FFFFFF', 0.95 * a)); g.addColorStop(0.3, rgba('#D0E2FF', 0.5 * a)); g.addColorStop(1, rgba('#D0E2FF', 0));
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(HIT[0], HIT[1], S * 0.95, 0, TAU); ctx.fill();
+    const g = ctx.createRadialGradient(HIT.x, HIT.y, 0, HIT.x, HIT.y, W * 0.13);
+    g.addColorStop(0, rgba('#FFFFFF', 0.95 * a)); g.addColorStop(0.35, rgba('#FFF3E4', 0.5 * a)); g.addColorStop(1, rgba('#FFF3E4', 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(HIT.x, HIT.y, W * 0.22, 0, TAU); ctx.fill();
+  }
+
+  function drawCracks(t) {
+    const a = sm((t - A.撞击) / 0.08) * (1 - sm((t - A.碎裂) / 0.07));
+    if (a <= 0.01) return;
+    const RC = rng(5);
+    ctx.save(); ctx.strokeStyle = rgba('#FFFFFF', 0.95 * a); ctx.lineWidth = Math.max(1, 0.24 * u);
+    for (let i = 0; i < 13; i++) {
+      const ang = RC() * TAU, len = W * (0.05 + RC() * 0.13); let x = HIT.x, y = HIT.y;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let d = 1; d <= 4; d++) { const r = (d / 4) * len;
+        x = HIT.x + Math.cos(ang + (RC() - 0.5) * 0.5) * r; y = HIT.y + Math.sin(ang + (RC() - 0.5) * 0.5) * r * 0.35; ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function render(t) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     ctx.fillStyle = P.white; ctx.fillRect(0, 0, W, H);
-    drawSlab(t);
+    drawCeiling(t);
     drawCracks(t);
+
     const cy = yAt(t);
+    const vNow = speedAt(t), stretch = 1 + 0.10 * clamp((vNow - 900) / 1200);       // 冲得快时轻微纵向拉伸
     const items = list.map(it => { const q = place(it, t, {}); return { it, q }; }).sort((a, b) => a.q.depth - b.q.depth);
-    for (const { it, q } of items) drawPetal(ctx, cx + q.sx, cy + q.sy, PETAL * it.size, q.ang, q.flip, it.tone, it.alpha);
+    const gh = clamp((vNow - 1100) / 900);                                           // 极快时留两道残影
+    if (gh > 0.02) for (const [dy, al] of [[52, 0.16], [108, 0.07]]) for (const { it, q } of items)
+      drawPetal(ctx, cx + q.sx, cy + dy + q.sy * stretch, PETAL * it.size, q.ang, q.flip, it.tone, it.alpha * al * gh);
+    for (const { it, q } of items) drawPetal(ctx, cx + q.sx, cy + q.sy * stretch, PETAL * it.size, q.ang, q.flip, it.tone, it.alpha);
+
     for (const d of shed) {
       const age = t - d.ts; if (age <= 0 || age >= d.life) continue;
       const m = (1 - Math.exp(-age * 1.5)) / 1.5;
@@ -184,6 +245,7 @@ export async function createScene(canvas) {
     }
     drawShards(t);
     drawSparks(t);
+    drawRing(t);
     drawFlash(t);
     ctx.globalAlpha = 1;
   }
