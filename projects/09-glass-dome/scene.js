@@ -17,7 +17,7 @@ export const CONFIG = {
   pillScale: 0.95,
   wingspan: 0.4,
   el: 45,
-  ceil: { y: 0.235, depth: 0.16, thick: 0.012 },   // 天顶近边线的高度 / 可见玻璃面的纵深 / 板厚（都占画面高）
+  ceil: { y: 0.235, depth: 0.16, thick: 0.0045 },   // 天顶近边线的高度 / 可见玻璃面的纵深 / 板厚（都占画面高）
   hit: { dx: 0.0, dy: 0.048 },                      // 撞点相对近边线的位置（dx = 横向偏移；dy = 上方多少）
   glass: { edge: '#E8EEF7', line: '#FFFFFF' },
   // 蝴蝶的位置关键点：[秒, 纵向位置（占画面高）, 到这一点用的缓动]
@@ -119,8 +119,8 @@ export async function createScene(canvas) {
     ctx.save();
     // 玻璃面：中性灰白的透光，往上淡出（不用淡蓝）
     const g = ctx.createLinearGradient(0, yE, 0, yE - depth);
-    g.addColorStop(0, 'rgba(238,238,242,0.55)'); g.addColorStop(0.22, 'rgba(247,246,244,0.38)');
-    g.addColorStop(0.6, 'rgba(253,252,250,0.16)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    g.addColorStop(0, 'rgba(246,247,250,0.38)'); g.addColorStop(0.22, 'rgba(251,251,252,0.24)');
+    g.addColorStop(0.6, 'rgba(255,255,255,0.10)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(0, yE - depth, W, depth);
     // 阳光折射：几道很淡的横向彩虹，缓慢流动
     for (let i = 0; i < 5; i++) {
@@ -143,15 +143,13 @@ export async function createScene(canvas) {
     // 近边线：一条亮线 + 下方板厚，横贯全幅；撞破后中间断开
     const brk = sm((t - A.碎裂) / 0.12);
     const gap = brk * W * 0.24;
-    ctx.strokeStyle = 'rgba(196,202,214,0.5)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = rgba('#FFFFFF', 0.75 * a); ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(0, yE); ctx.lineTo(cx - gap, yE); ctx.moveTo(cx + gap, yE); ctx.lineTo(W, yE); ctx.stroke();
-    ctx.strokeStyle = rgba('#FFFFFF', 0.9 * a); ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(0, yE - 1.2); ctx.lineTo(cx - gap, yE - 1.2); ctx.moveTo(cx + gap, yE - 1.2); ctx.lineTo(W, yE - 1.2); ctx.stroke();
     // 破口：露出天空；远侧（上缘）看得见玻璃的厚度断面 → 有立体感；边缘参差；几秒后淡掉
     if (brk > 0) {
       const rr = W * 0.13 * brk, ry = rr * 0.40, hy = yE - rr * 0.32;
       const rimA = brk * (1 - sm((t - A.碎裂 - 2.2) / 1.8));
-      const th = H * CONFIG.ceil.thick * 1.3 * brk;
+      const th = H * CONFIG.ceil.thick * 0.8 * brk;
       const pts = [], NP2 = 60;
       for (let i = 0; i <= NP2; i++) { const a2 = (i / NP2) * TAU, j = 1 + 0.07 * Math.sin(i * 2.7) + 0.045 * Math.sin(i * 5.3 + 1.1) + 0.03 * Math.sin(i * 9.1);
         pts.push([cx + Math.cos(a2) * rr * j, hy + Math.sin(a2) * ry * j]); }
@@ -165,7 +163,7 @@ export async function createScene(canvas) {
         for (let i = NP2; i >= NP2 / 2; i--) { const [x, y] = pts[i]; ctx.lineTo(x, y - th); }
         ctx.closePath();
         const wg = ctx.createLinearGradient(0, hy - ry - th, 0, hy - ry + th);
-        wg.addColorStop(0, 'rgba(252,253,255,0.45)'); wg.addColorStop(0.5, 'rgba(236,240,247,0.5)'); wg.addColorStop(1, 'rgba(255,255,255,0.25)');
+        wg.addColorStop(0, 'rgba(254,255,255,0.4)'); wg.addColorStop(0.5, 'rgba(244,246,250,0.45)'); wg.addColorStop(1, 'rgba(255,255,255,0.2)');
         ctx.globalAlpha = rimA; ctx.fillStyle = wg; ctx.fill();
         // 远处洞口的亮边（玻璃上表面的反光）
         ctx.beginPath();
