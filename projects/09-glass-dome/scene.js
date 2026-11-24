@@ -17,8 +17,8 @@ export const CONFIG = {
   pillScale: 0.95,
   wingspan: 0.4,
   el: 45,
-  ceil: { y: 0.335, depth: 0.16, thick: 0.012 },   // 天顶近边线的高度 / 可见玻璃面的纵深 / 板厚（都占画面高）
-  hit: { dx: 0.0, dy: 0.022 },                      // 撞点相对近边线的位置（dx = 横向偏移；dy = 上方多少）
+  ceil: { y: 0.235, depth: 0.16, thick: 0.012 },   // 天顶近边线的高度 / 可见玻璃面的纵深 / 板厚（都占画面高）
+  hit: { dx: 0.0, dy: 0.048 },                      // 撞点相对近边线的位置（dx = 横向偏移；dy = 上方多少）
   glass: { edge: '#E8EEF7', line: '#FFFFFF' },
   // 蝴蝶的位置关键点：[秒, 纵向位置（占画面高）, 到这一点用的缓动]
   path: [
@@ -80,14 +80,22 @@ export async function createScene(canvas) {
   const RS = rng(41);
   const HIT_T = A.撞击, shards = [];
   const shardCols = ['#FFB27A', '#FFD9A0', '#8FE8C6', '#A9D6FF', '#E3B7FF', '#FFFFFF'];
-  for (let i = 0; i < 130; i++) {
-    const ang = RS() * TAU, rr = Math.pow(RS(), 0.55) * 1.0;
-    const px = HIT.x + Math.cos(ang) * rr * W * 0.20, py = HIT.y - 6 + Math.sin(ang) * rr * 34;
-    const size = (14 + RS() * 46) * (0.7 + rr);
-    const tri = [[0, 0], [size * (0.6 + RS() * 0.8), -size * (0.2 + RS() * 0.5)], [-size * (0.4 + RS() * 0.6), -size * (0.3 + RS() * 0.6)]];
-    shards.push({ px, py, tri, vx: Math.cos(ang) * (140 + RS() * 460), vy: Math.sin(ang) * (70 + RS() * 220) - 60 - RS() * 160,
-      spin: (RS() - 0.5) * 12, life: 2.2 + RS() * 2.0, sway: RS() * TAU, col: shardCols[Math.floor(RS() * shardCols.length)] });
+  for (let i = 0; i < 420; i++) {
+    const ang = RS() * TAU, rr = Math.pow(RS(), 0.55);
+    const px = HIT.x + Math.cos(ang) * rr * W * 0.24, py = HIT.y - 4 + Math.sin(ang) * rr * 40;
+    const big = RS() < 0.16;                                               // 少量大块 + 大量细片
+    const size = big ? (30 + RS() * 40) * (0.8 + rr) : (4 + RS() * 16) * (0.7 + rr);
+    const tri = big
+      ? [[0, 0], [size * (0.7 + RS() * 0.7), -size * (0.25 + RS() * 0.5)], [-size * (0.5 + RS() * 0.6), -size * (0.35 + RS() * 0.6)]]
+      : [[0, 0], [size * (0.8 + RS() * 1.2), -size * (0.1 + RS() * 0.5)], [-size * (0.3 + RS() * 0.5), -size * (0.4 + RS() * 0.8)]];
+    shards.push({ px, py, tri, vx: Math.cos(ang) * (140 + RS() * 520), vy: Math.sin(ang) * (70 + RS() * 260) - 60 - RS() * 180,
+      spin: (RS() - 0.5) * 14, life: 2.2 + RS() * 2.4, sway: RS() * TAU, col: shardCols[Math.floor(RS() * shardCols.length)] });
   }
+  // 玻璃粉尘：极细的亮点，跟着碎片一起飘
+  const dust = Array.from({ length: 220 }, () => { const ang = RS() * TAU, dd = RS() * W * 0.3;
+    return { px: HIT.x + Math.cos(ang) * dd * (0.2 + RS()), py: HIT.y + Math.sin(ang) * 30 * RS(),
+      vx: Math.cos(ang) * (60 + RS() * 320), vy: Math.sin(ang) * (40 + RS() * 160) - RS() * 120,
+      life: 1.8 + RS() * 2.2, size: 0.8 + RS() * 2.0, col: shardCols[Math.floor(RS() * shardCols.length)] }; });
   const sparks = Array.from({ length: 90 }, () => ({ a: RS() * TAU, sp: 180 + RS() * 520, life: 0.5 + RS() * 0.8, size: 1.2 + RS() * 2.2 }));
 
   // ── 翅边飘落花瓣（速度越快，掉得越密）──
@@ -111,8 +119,8 @@ export async function createScene(canvas) {
     ctx.save();
     // 玻璃面：中性灰白的透光，往上淡出（不用淡蓝）
     const g = ctx.createLinearGradient(0, yE, 0, yE - depth);
-    g.addColorStop(0, 'rgba(224,224,228,0.9)'); g.addColorStop(0.22, 'rgba(240,238,234,0.6)');
-    g.addColorStop(0.6, 'rgba(252,250,246,0.28)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    g.addColorStop(0, 'rgba(238,238,242,0.55)'); g.addColorStop(0.22, 'rgba(247,246,244,0.38)');
+    g.addColorStop(0.6, 'rgba(253,252,250,0.16)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(0, yE - depth, W, depth);
     // 阳光折射：几道很淡的横向彩虹，缓慢流动
     for (let i = 0; i < 5; i++) {
@@ -135,28 +143,37 @@ export async function createScene(canvas) {
     // 近边线：一条亮线 + 下方板厚，横贯全幅；撞破后中间断开
     const brk = sm((t - A.碎裂) / 0.12);
     const gap = brk * W * 0.24;
-    ctx.strokeStyle = 'rgba(120,130,148,0.72)'; ctx.lineWidth = Math.max(1.6, 0.28 * u);
+    ctx.strokeStyle = 'rgba(196,202,214,0.5)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0, yE); ctx.lineTo(cx - gap, yE); ctx.moveTo(cx + gap, yE); ctx.lineTo(W, yE); ctx.stroke();
-    ctx.strokeStyle = rgba('#FFFFFF', 0.95 * a); ctx.lineWidth = Math.max(1, 0.16 * u);
-    ctx.beginPath(); ctx.moveTo(0, yE - 1.6); ctx.lineTo(cx - gap, yE - 1.6); ctx.moveTo(cx + gap, yE - 1.6); ctx.lineTo(W, yE - 1.6); ctx.stroke();
-    const th = H * CONFIG.ceil.thick;
-    const g2 = ctx.createLinearGradient(0, yE, 0, yE + th);
-    g2.addColorStop(0, 'rgba(214,221,232,0.65)'); g2.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.globalAlpha = a; ctx.fillStyle = g2;
-    ctx.fillRect(0, yE, cx - gap, th); ctx.fillRect(cx + gap, yE, W - (cx + gap), th);
-    ctx.globalAlpha = 1;
-    // 破口：把玻璃擦白（露出天空），边缘是一圈参差的玻璃断面；几秒后渐渐淡掉
+    ctx.strokeStyle = rgba('#FFFFFF', 0.9 * a); ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, yE - 1.2); ctx.lineTo(cx - gap, yE - 1.2); ctx.moveTo(cx + gap, yE - 1.2); ctx.lineTo(W, yE - 1.2); ctx.stroke();
+    // 破口：露出天空；远侧（上缘）看得见玻璃的厚度断面 → 有立体感；边缘参差；几秒后淡掉
     if (brk > 0) {
-      const rr = W * 0.115 * brk, rimA = brk * (1 - sm((t - A.碎裂 - 1.7) / 1.6));
-      ctx.save(); ctx.beginPath(); ctx.ellipse(cx, yE - rr * 0.26, rr, rr * 0.40, 0, 0, TAU); ctx.fillStyle = P.white; ctx.fill();
+      const rr = W * 0.13 * brk, ry = rr * 0.40, hy = yE - rr * 0.32;
+      const rimA = brk * (1 - sm((t - A.碎裂 - 2.2) / 1.8));
+      const th = H * CONFIG.ceil.thick * 1.3 * brk;
+      const pts = [], NP2 = 60;
+      for (let i = 0; i <= NP2; i++) { const a2 = (i / NP2) * TAU, j = 1 + 0.07 * Math.sin(i * 2.7) + 0.045 * Math.sin(i * 5.3 + 1.1) + 0.03 * Math.sin(i * 9.1);
+        pts.push([cx + Math.cos(a2) * rr * j, hy + Math.sin(a2) * ry * j]); }
+      ctx.save();
+      ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+      ctx.fillStyle = P.white; ctx.fill();
       if (rimA > 0.01) {
+        // 洞壁：上半弧往后退一点 = 玻璃厚度（远处那一侧才看得见）
         ctx.beginPath();
-        for (let i = 0; i <= 44; i++) { const a2 = (i / 44) * TAU, j = 1 + 0.10 * Math.sin(i * 2.7) + 0.06 * Math.sin(i * 5.3);
-          const x = cx + Math.cos(a2) * rr * j, y = yE - rr * 0.26 + Math.sin(a2) * rr * 0.40 * j;
-          i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
-        ctx.closePath(); ctx.globalAlpha = 0.5 * rimA; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3.2; ctx.stroke();
-        ctx.globalAlpha = 0.8 * rimA; ctx.strokeStyle = rgba(SPEC[0], 0.9); ctx.lineWidth = 1.2; ctx.stroke();
-        ctx.globalAlpha = 0.55 * rimA; ctx.strokeStyle = rgba(SPEC[3], 0.8); ctx.lineWidth = 0.8; ctx.stroke();
+        for (let i = NP2 / 2; i <= NP2; i++) { const [x, y] = pts[i]; ctx.lineTo(x, y); }
+        for (let i = NP2; i >= NP2 / 2; i--) { const [x, y] = pts[i]; ctx.lineTo(x, y - th); }
+        ctx.closePath();
+        const wg = ctx.createLinearGradient(0, hy - ry - th, 0, hy - ry + th);
+        wg.addColorStop(0, 'rgba(252,253,255,0.45)'); wg.addColorStop(0.5, 'rgba(236,240,247,0.5)'); wg.addColorStop(1, 'rgba(255,255,255,0.25)');
+        ctx.globalAlpha = rimA; ctx.fillStyle = wg; ctx.fill();
+        // 远处洞口的亮边（玻璃上表面的反光）
+        ctx.beginPath();
+        for (let i = NP2 / 2; i <= NP2; i++) { const [x, y] = pts[i]; i > NP2 / 2 ? ctx.lineTo(x, y - th) : ctx.moveTo(x, y - th); }
+        ctx.globalAlpha = 0.9 * rimA; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.4; ctx.stroke();
+        // 近处断面的彩色折射边
+        ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+        ctx.globalAlpha = 0.75 * rimA; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.6; ctx.stroke();
       }
       ctx.restore();
     }
@@ -177,6 +194,17 @@ export async function createScene(canvas) {
       ctx.globalAlpha = 0.55 * al; ctx.strokeStyle = sh.col; ctx.lineWidth = 2.2; ctx.stroke();   // 彩色折射的边
       ctx.globalAlpha = 0.9 * al; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 0.9; ctx.stroke();  // 玻璃的白边
       ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawDust(t) {
+    const age = t - A.碎裂; if (age <= 0 || age > 4) return;
+    ctx.save();
+    for (const d of dust) {
+      const k = age / d.life; if (k >= 1) continue;
+      ctx.globalAlpha = (1 - k) * 0.7; ctx.fillStyle = d.col;
+      ctx.fillRect(d.px + d.vx * age, d.py + d.vy * age + 460 * age * age, d.size, d.size);
     }
     ctx.restore();
   }
@@ -244,6 +272,7 @@ export async function createScene(canvas) {
         d.size, d.spin * age + d.ph, Math.cos(age * 4 + d.ph), d.tones, d.a * Math.pow(1 - age / d.life, 1.2) * sm(age / 0.15));
     }
     drawShards(t);
+    drawDust(t);
     drawSparks(t);
     drawRing(t);
     drawFlash(t);
