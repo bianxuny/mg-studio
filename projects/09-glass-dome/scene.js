@@ -80,11 +80,11 @@ export async function createScene(canvas) {
   const RS = rng(41);
   const HIT_T = A.撞击, shards = [];
   const shardCols = ['#FFB27A', '#FFD9A0', '#8FE8C6', '#A9D6FF', '#E3B7FF', '#FFFFFF'];
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 320; i++) {
     const ang = RS() * TAU, rr = Math.pow(RS(), 0.55);
     const px = HIT.x + Math.cos(ang) * rr * W * 0.24, py = HIT.y - 4 + Math.sin(ang) * rr * 40;
     const big = RS() < 0.16;                                               // 少量大块 + 大量细片
-    const size = big ? (30 + RS() * 40) * (0.8 + rr) : (4 + RS() * 16) * (0.7 + rr);
+    const size = big ? (16 + RS() * 14) * (0.85 + rr * 0.4) : (4 + RS() * 11) * (0.7 + rr);
     const tri = big
       ? [[0, 0], [size * (0.7 + RS() * 0.7), -size * (0.25 + RS() * 0.5)], [-size * (0.5 + RS() * 0.6), -size * (0.35 + RS() * 0.6)]]
       : [[0, 0], [size * (0.8 + RS() * 1.2), -size * (0.1 + RS() * 0.5)], [-size * (0.3 + RS() * 0.5), -size * (0.4 + RS() * 0.8)]];
@@ -92,7 +92,7 @@ export async function createScene(canvas) {
       spin: (RS() - 0.5) * 14, life: 2.2 + RS() * 2.4, sway: RS() * TAU, col: shardCols[Math.floor(RS() * shardCols.length)] });
   }
   // 玻璃粉尘：极细的亮点，跟着碎片一起飘
-  const dust = Array.from({ length: 220 }, () => { const ang = RS() * TAU, dd = RS() * W * 0.3;
+  const dust = Array.from({ length: 180 }, () => { const ang = RS() * TAU, dd = RS() * W * 0.3;
     return { px: HIT.x + Math.cos(ang) * dd * (0.2 + RS()), py: HIT.y + Math.sin(ang) * 30 * RS(),
       vx: Math.cos(ang) * (60 + RS() * 320), vy: Math.sin(ang) * (40 + RS() * 160) - RS() * 120,
       life: 1.8 + RS() * 2.2, size: 0.8 + RS() * 2.0, col: shardCols[Math.floor(RS() * shardCols.length)] }; });
