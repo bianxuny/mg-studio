@@ -16,7 +16,7 @@ export const CONFIG = {
   pat: {
     bg: '#FCF3E7',
     center: [0.455, 0.50],     // 涡心（占画面）
-    gap: 23,                   // 网点间距（px @1080）
+    gap: 26,                   // 网点间距（px @1080）
     swirl: 1.75,               // 涡旋强度（弧度，靠中心最大）
     ring0: 0.50,               // 涡旋的作用半径（× 画面宽）
     wave: 11,                  // 整体的缓慢起伏
@@ -78,9 +78,9 @@ export async function createScene(canvas) {
       if (x < -70 || x > W + 70 || y < -70 || y > H + 70) continue;
       // 尺寸：两重低频场 → 有的地方连成长划，有的地方只剩小点
       const f1 = Math.sin(x * 0.0041 + y * 0.0030 + 1.1), f2 = Math.sin(x * 0.0079 - y * 0.0052 + 2.4);
-      const sz = clamp(0.66 + 0.34 * f1 + 0.22 * f2 + (RP() - 0.5) * 0.18, 0.22, 1.6);
-      const len = (14 + 30 * sz) * (0.85 + RP() * 0.3), wid = (5.5 + 7.5 * sz) * (0.9 + RP() * 0.2);
-      const tiny = RP() < 0.09;
+      const sz = clamp(0.62 + 0.30 * f1 + 0.20 * f2 + (RP() - 0.5) * 0.14, 0.20, 1.22);
+      const len = (10 + 21 * sz) * (0.88 + RP() * 0.24), wid = (4.2 + 5.2 * sz) * (0.92 + RP() * 0.16);
+      const tiny = RP() < 0.10;
       marks.push({ x, y, ang: sw + Math.PI / 2, len: tiny ? wid : len, wid: tiny ? wid : wid,
         col: colAt(x, y), a: 0.84 + RP() * 0.16, hollow: !tiny && RP() < PT.hollow });
     }
@@ -96,22 +96,36 @@ export async function createScene(canvas) {
     g.putImageData(im, 0, 0); }
   const grainPat = ctx.createPattern(grain, 'repeat');
 
-  // ── 3. 蝴蝶的上升：底速 + 两段钟形提速（同 08/09 的节奏）──
-  const rawV = t => t < 0.7 ? 0 : (55 + 150 * Math.exp(-(((t - 1.95) / 0.55) ** 2))
-    + 210 * Math.exp(-(((t - 3.45) / 0.60) ** 2)) + 1250 * Math.exp(-(((t - 4.72) / 0.42) ** 2)));
-  const DT = 1 / 240, I = [0], Ph = [0];
-  const hz = t => lerp(CONFIG.flapHz[0], CONFIG.flapHz[1], clamp(rawV(t) / 340));
-  for (let t = 0; t < END + 0.4; t += DT) { I.push(I[I.length - 1] + rawV(t) * DT); Ph.push(Ph[Ph.length - 1] + TAU * hz(t) * DT); }
-  const tab = (arr, t) => { const i = clamp(t / DT, 0, arr.length - 2), a = Math.floor(i); return lerp(arr[a], arr[a + 1], i - a); };
-  const y0 = H * 1.02, y1 = -H * 0.16, scale = (y0 - y1) / tab(I, END * 0.86);
-  const yAt = t => y0 - tab(I, t) * scale;
+  // ── 3. 蝴蝶的上升：关键点路径（占画面高）+ 每段缓动；蓄力时回沉，末段极快地冲出画面 ──
+  const PATH = [
+    [0.00, 1.06, 'io'], [0.95, 0.945, 'io'],
+    [2.15, 0.790, 'in'],      // 第一段提速
+    [2.85, 0.765, 'out'],     // 滑一下
+    [4.15, 0.610, 'in'],      // 第二段提速
+    [4.52, 0.668, 'io'],      // 蓄力：往回沉
+    [4.98, -0.14, 'in3'],     // 末段猛冲，直接出画
+  ];
+  const EASE = { io: sm, out: x => 1 - (1 - x) * (1 - x), in: x => x * x, in3: x => x * x * x };
+  const yAt = t => {
+    if (t <= PATH[0][0]) return PATH[0][1] * H;
+    for (let i = 1; i < PATH.length; i++) if (t <= PATH[i][0]) {
+      const [t0, y0] = PATH[i - 1], [t1, y1] = PATH[i], k = clamp((t - t0) / (t1 - t0));
+      return lerp(y0, y1, EASE[PATH[i][2]](k)) * H;
+    }
+    return -0.35 * H;
+  };
   const speedAt = t => Math.abs(yAt(t + 0.004) - yAt(t - 0.004)) / 0.008;
+  const DT = 1 / 240, Ph = [0];
+  const hz = t => lerp(CONFIG.flapHz[0], CONFIG.flapHz[1], clamp(speedAt(t) / 1500));
+  for (let t = 0; t < END + 0.4; t += DT) Ph.push(Ph[Ph.length - 1] + TAU * hz(t) * DT);
+  const tab = (arr, t) => { const i = clamp(t / DT, 0, arr.length - 2), a = Math.floor(i); return lerp(arr[a], arr[a + 1], i - a); };
 
   // ── 4. 波纹源：蝴蝶经过的每一处都留一个波心 ──
   const samples = [];
   for (let t = 0.5; t < END; t += 0.055) {
     const v = speedAt(t);
-    samples.push({ t, x: cx, y: yAt(t), amp: clamp((v - 120) / 1100) });
+    const boost = t > 4.45 && t < 5.1 ? 1.9 : 1;      // 末段猛冲，波纹格外强
+    samples.push({ t, x: cx, y: yAt(t), amp: clamp((v - 120) / 1100) * boost });
   }
 
   // ── 5. 振翅与花瓣 ──
@@ -153,7 +167,7 @@ export async function createScene(canvas) {
       const grow = 1 + 0.22 * Math.min(kk, 1.4);
       ctx.save(); ctx.translate(px, py); ctx.rotate(ang);
       ctx.beginPath(); ctx.ellipse(0, 0, (m.len * grow) / 2, (m.wid * grow) / 2, 0, 0, TAU);
-      if (m.hollow) { ctx.strokeStyle = m.col; ctx.lineWidth = Math.max(1.2, m.wid * 0.30); ctx.globalAlpha = m.a * (0.85 + 0.3 * kk); ctx.stroke(); }
+      if (m.hollow) { ctx.strokeStyle = m.col; ctx.lineWidth = Math.max(0.9, m.wid * 0.22); ctx.globalAlpha = m.a * (0.85 + 0.3 * kk); ctx.stroke(); }
       else { ctx.fillStyle = m.col; ctx.globalAlpha = Math.min(1, m.a * (1 + 0.3 * kk)); ctx.fill(); }
       ctx.restore();
     }
@@ -170,10 +184,10 @@ export async function createScene(canvas) {
       hg.addColorStop(0, 'rgba(255,255,255,0.62)'); hg.addColorStop(0.5, 'rgba(255,255,255,0.32)'); hg.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(cx, yb, PILL_LEN * 0.85, 0, TAU); ctx.fill();
       const items = list.map(it => { const q = place(it, t, {}); return { it, q }; }).sort((p, q) => p.q.depth - q.q.depth);
-      const gh = clamp((speedAt(t) - 900) / 1200);
-      if (gh > 0.02) for (const [dy, al] of [[54, 0.14], [112, 0.06]]) for (const { it, q } of items)
-        drawPetal(ctx, cx + q.sx, yb + dy + q.sy, PETAL * it.size, q.ang, q.flip, it.tone, it.alpha * al * gh);
-      for (const { it, q } of items) drawPetal(ctx, cx + q.sx, yb + q.sy, PETAL * it.size, q.ang, q.flip, it.tone, it.alpha);
+      const vNow = speedAt(t), gh = clamp((vNow - 500) / 700), st = 1 + 0.16 * clamp((vNow - 900) / 1600);
+      if (gh > 0.02) for (const [dy, al] of [[46, 0.20], [96, 0.11], [150, 0.05]]) for (const { it, q } of items)
+        drawPetal(ctx, cx + q.sx, yb + dy + q.sy * st, PETAL * it.size, q.ang, q.flip, it.tone, it.alpha * al * gh);
+      for (const { it, q } of items) drawPetal(ctx, cx + q.sx, yb + q.sy * st, PETAL * it.size, q.ang, q.flip, it.tone, it.alpha);
     }
     for (const d of shed) {
       const age = t - d.ts; if (age <= 0 || age >= d.life) continue;
