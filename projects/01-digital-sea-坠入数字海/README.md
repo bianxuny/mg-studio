@@ -3,7 +3,7 @@
 > 胶囊带拖尾落下 → 0/1 在胶囊里绕圈加速 → 打开甩出成 ∞ 轨道 → 流动约 1.3 圈 → 落地长成郁金香花园。15s · card 1080×1244。
 
 - 成片：`exports/01-digital-sea/坠入数字海-花园版-15s-1080x1244.mp4`
-- 预览：http://localhost:5173/projects/01-digital-sea/ · 郁金香三形态确认页：`tulip-preview.html`
+- 预览：http://localhost:5173/projects/01-digital-sea-坠入数字海/ · 郁金香三形态确认页：`tulip-preview.html`
 
 ## 分镜（ACTS）
 | 幕 | 起始 | 画面 | 衔接 |

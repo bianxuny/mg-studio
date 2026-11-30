@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>锁链 · 半折叠展示态</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      min-height: 100vh; background: #F2F4F8; color: #343A3F;
+      font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 28px 16px 40px; gap: 14px;
+    }
+    h1 { font-size: 15px; font-weight: 600; }
+    p.note { font-size: 13px; color: #697077; line-height: 1.6; max-width: 560px; text-align: center; }
+    #duo { display: block; width: min(620px, 92vw); height: auto; }
+    #modes { display: flex; gap: 8px; }
+    #modes button {
+      font: inherit; font-size: 13px; padding: 6px 14px; cursor: pointer;
+      border: 1px solid #C7CDD4; border-radius: 7px; background: #fff; color: #343A3F;
+    }
+    #modes button.on { border-color: #4589FF; color: #0F62FE; box-shadow: inset 0 0 0 1px #4589FF; }
+  </style>
+</head>
+<body>
+  <h1>锁链 v1 · 半折叠双屏</h1>
+  <canvas id="duo" width="1000" height="1280"></canvas>
+  <div id="modes">
+    <button data-mode="blur">下屏失焦</button>
+    <button data-mode="sharp">下屏同画面</button>
+    <button data-mode="off">下屏熄屏</button>
+  </div>
+  <p class="note">机器只是线稿；上屏是一块真的在放视频的屏 —— 状态栏、播放器控件、进度都在走，折痕以下那半屏是同一帧的重度失焦。</p>
+  <script type="module" src="./duo-preview.js"></script>
+</body>
+</html>

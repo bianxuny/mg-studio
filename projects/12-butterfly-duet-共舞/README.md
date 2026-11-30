@@ -35,7 +35,7 @@
 
 ## 静态图
 `exports/12-butterfly-duet/frames/keyframes-2026-11-25122404.jpg`（0.9 / 2.0 / 3.1 / 4.3 / 5.4 / 6.5s）
-原型：`/projects/12-butterfly-duet/`
+原型：`/projects/12-butterfly-duet-共舞/`
 
 ## 待确认
 1. **影子的距离**：现在错开约 120px、反向拧 24°。要更贴（像一个实体的孪生）还是更远（像两个舞伴）？

@@ -22,15 +22,8 @@ export const CONFIG = {
   pillScale: 0.95, wingspan: 0.4, el: 45,
   flapHz: [2.0, 3.6], wing: { mid: 30, amp: 28 }, down: 0.6,
   shed: 260,             // 翅边飘落花瓣
-  // 蝴蝶纵向位置关键点：[秒, 位置（占画面高）, 到这一点的缓动]；最后一点之后保持末速度飞出画面
-  path: [
-    [0.0, 1.04, 'io'],
-    [0.3, 1.02, 'io'],
-    [1.3, 0.86, 'in'],      // 起飞：慢慢加速
-    [2.1, 0.66, 'in'],      // 第一段提速，越过分叉点
-    [2.6, 0.56, 'out'],     // 滑一下
-    [3.3, 0.18, 'in'],      // 第二段提速，冲出
-  ],
+  // 蝴蝶飞行：起飞后一路加速、中途不减速（不犹豫），y = y0 − 距离 × ((t − t0)/(t1 − t0))^pow
+  fly: { t0: 0.3, y0: 1.02, t1: 3.2, y1: -0.12, pow: 2.6 },   // 从画面底边起飞 → t1 时完全飞出画面顶
   // 束线
   lines: 14,
   rmax: 0.25,            // 管半径（× 画宽）
@@ -39,8 +32,6 @@ export const CONFIG = {
   forkY: 0.74,           // 分叉点高度（× 画高）
   lag: [0.12, 0.5],      // 线头滞后蝴蝶的秒数（错落）
   spin: 0.45,            // 网管旋转（rad/s）
-  balls: 120,
-  speed: 150,            // 小球流速（px/s @1080 宽，±8%）
 };
 
 export async function createScene(canvas, S, F) {
@@ -51,7 +42,7 @@ export async function createScene(canvas, S, F) {
   const cx = W / 2, yF = H * C.forkY;
   const Rmax = W * C.rmax, K = TAU / (C.wave * k), Lf = C.fanLen * k;
   const D = yF + 60 * k;                 // 分叉点 → 出画顶
-  const SPAN = D + 260 * k;              // 小球循环长度
+  const SPAN = D + 260 * k;              // 束线最大长度
 
   // ── 蝴蝶 ──
   const u = createIso(W, H).u, pk = C.pillScale * u;
@@ -60,18 +51,12 @@ export async function createScene(canvas, S, F) {
   const s = (PILL_LEN * C.wingspan) / B.span, PETAL = 46 * s, el = C.el * DEG;
   const tailOff = (B.bodyBottom - (B.bodyTop + B.bodyBottom) / 2) * s * 0.6;   // 身体尾端相对中心的屏幕偏移（俯 45° 约缩短）
 
-  const EASE = { io: sm, out: x => 1 - pow2(1 - x), in: pow2 };
-  const P = C.path, TL = P[P.length - 1][0];
-  const yKey = t => {
-    if (t <= P[0][0]) return P[0][1] * H;
-    for (let i = 1; i < P.length; i++) if (t <= P[i][0]) {
-      const [t0, y0] = P[i - 1], [t1, y1] = P[i];
-      return lerp(y0, y1, EASE[P[i][2]](clamp((t - t0) / (t1 - t0)))) * H;
-    }
-    return null;
+  // 单调加速：速度连续上升，没有「先快后慢再快」的停顿感；出画后保持加速继续飞远
+  const FL = C.fly;
+  const yAt = t => {
+    const x = Math.max(0, t - FL.t0) / (FL.t1 - FL.t0);
+    return (FL.y0 - (FL.y0 - FL.y1) * Math.pow(x, FL.pow)) * H;
   };
-  const vEnd = (yKey(TL - 0.004) - yKey(TL)) / 0.004;
-  const yAt = t => (t <= TL ? yKey(t) : P[P.length - 1][1] * H - vEnd * (t - TL));
   const speedAt = t => Math.abs(yAt(t + 0.004) - yAt(t - 0.004)) / 0.008;
 
   const DT = 1 / 240, Ph = [0], END = 10.4;
@@ -87,7 +72,7 @@ export async function createScene(canvas, S, F) {
   const RP = rng(53), tmp = {}, shed = [];
   const edgeIdx = list.map((p, i) => i).filter(i => list[i].wing && (list[i].e < 0.45 || list[i].drift));
   for (let j = 0; j < C.shed; j++) {
-    const ts = 0.4 + RP() * 3.1;
+    const ts = 0.4 + RP() * 2.8;
     if (yAt(ts) < -40) continue;
     const it = list[edgeIdx[Math.floor(RP() * edgeIdx.length)]];
     place(it, ts, tmp);
@@ -95,7 +80,7 @@ export async function createScene(canvas, S, F) {
       life: 2.0 + RP() * 2.0, tones: it.tone, size: PETAL * (0.95 + RP() * 0.6), spin: (RP() - 0.5) * 5, ph: RP() * TAU, a: 0.4 + RP() * 0.4 });
   }
 
-  // ── 束线 / 小球 ──
+  // ── 束线 ──
   const r = rng(14);
   const lines = Array.from({ length: C.lines }, (_, i) => ({
     phi: (Math.floor(i / 2) / (C.lines / 2)) * TAU + (i % 2) * 0.4 + (r() - 0.5) * 0.3,
@@ -103,34 +88,6 @@ export async function createScene(canvas, S, F) {
     rk: 0.94 + r() * 0.12,
     lag: lerp(C.lag[0], C.lag[1], r()),
   }));
-  const balls = Array.from({ length: C.balls }, () => {
-    const q = r();
-    const type = q < 0.5 ? 'black' : q < 0.82 ? 'grey' : 'purple';
-    const tiny = r() < 0.22;
-    return {
-      li: Math.floor(r() * C.lines), s0: r() * SPAN,
-      v: C.speed * k * (0.92 + r() * 0.16),
-      rad: (tiny ? 2.5 + r() * 2 : 6 + 9 * Math.pow(r(), 1.6)) * k, type,
-    };
-  });
-
-  const SP = 128;
-  const sphere = stops => {
-    const c = document.createElement('canvas'); c.width = c.height = SP;
-    const x = c.getContext('2d');
-    const g = x.createRadialGradient(SP * 0.38, SP * 0.32, SP * 0.02, SP * 0.5, SP * 0.5, SP * 0.5);
-    stops.forEach(([o, col]) => g.addColorStop(o, col));
-    x.fillStyle = g; x.beginPath(); x.arc(SP / 2, SP / 2, SP / 2 - 1, 0, TAU); x.fill();
-    const rim = x.createRadialGradient(SP * 0.62, SP * 0.72, SP * 0.05, SP * 0.62, SP * 0.72, SP * 0.42);
-    rim.addColorStop(0, 'rgba(255,255,255,0.18)'); rim.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = rim; x.beginPath(); x.arc(SP / 2, SP / 2, SP / 2 - 1, 0, TAU); x.fill();
-    return c;
-  };
-  const SPR = {
-    black: sphere([[0, '#9a9aa8'], [0.22, '#45454f'], [0.62, '#18181f'], [1, '#0a0a0e']]),
-    grey: sphere([[0, '#fbfbfd'], [0.25, '#c9c9d0'], [0.7, '#93939c'], [1, '#6f6f79']]),
-    purple: sphere([[0, '#E4D6FF'], [0.25, '#A56EFF'], [0.7, '#8A3FFC'], [1, '#6929C4']]),
-  };
 
   const at = (L, s, t) => {
     const R = Rmax * L.rk * sm(s / Lf);
@@ -155,10 +112,6 @@ export async function createScene(canvas, S, F) {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-  }
-  function drawBall(b) {
-    ctx.globalAlpha = b.a;
-    ctx.drawImage(SPR[b.type], b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
   }
 
   function drawButterfly(t) {
@@ -197,7 +150,7 @@ export async function createScene(canvas, S, F) {
     }
 
     const paths = Array.from({ length: BUCKETS }, () => []);
-    const ds = 6 * k, tips = [];
+    const ds = 6 * k;
     const lens = lines.map(L => grownLen(L, t));
     lines.forEach((L, i) => {
       const len = Math.min(lens[i], D + 20 * k);
@@ -209,31 +162,10 @@ export async function createScene(canvas, S, F) {
         paths[Math.min(BUCKETS - 1, Math.floor(d01 * BUCKETS))].push(p[0], p[1], q[0], q[1]);
         p = q;
       }
-      if (lens[i] < D) tips.push({ x: p[0], y: p[1], d: p[2] });
     });
 
-    const items = [];
-    for (const b of balls) {
-      const L = lines[b.li], len = lens[b.li];
-      if (len <= 0) continue;
-      const sb = (b.s0 + b.v * t) % SPAN;
-      if (sb > D + 30 * k) continue;
-      const vis = sm((len - sb) / (60 * k)) * sm(sb / (90 * k));
-      if (vis <= 0) continue;
-      const [x, y, d, f] = at(L, sb, t);
-      const d01 = d * 0.5 + 0.5;
-      items.push({ x, y, d, type: b.type, r: b.rad * lerp(0.55, 1.15, d01) * lerp(0.3, 1, f), a: vis * lerp(0.45, 1, d01) });
-    }
-    for (const tp of tips) {
-      const d01 = tp.d * 0.5 + 0.5;
-      items.push({ x: tp.x, y: tp.y, d: tp.d, type: 'purple', r: 4.2 * k * lerp(0.7, 1.15, d01), a: lerp(0.5, 1, d01) });
-    }
-    items.sort((p, q) => p.d - q.d);
-
     strokeBuckets(paths, false);
-    for (const b of items) if (b.d < 0) drawBall(b);
     strokeBuckets(paths, true);
-    for (const b of items) if (b.d >= 0) drawBall(b);
 
     drawShed(t);
     drawButterfly(t);

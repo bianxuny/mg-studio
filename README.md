@@ -29,8 +29,8 @@ core/                  所有项目共用的引擎（改这里 = 改所有项目
   palette.js           系列配色
 projects/
   _template/           新项目模板（pnpm new 复制它）
-  01-digital-sea/      《坠入数字海》胶囊 → ∞ → 郁金香花园（15s，已定稿 · tag 01-digital-sea-v1）
-  02-tulip-garden/     《郁金香花园》风过花海 → 一步一脚印（8s，已定稿 · tag 02-tulip-garden-v1）
+  01-digital-sea-坠入数字海/  《坠入数字海》胶囊 → ∞ → 郁金香花园（15s，已定稿 · tag 01-digital-sea-v1）
+  02-tulip-garden-郁金香花园/ 《郁金香花园》风过花海 → 一步一脚印（8s，已定稿 · tag 02-tulip-garden-v1）
   _archive/            早期原型：Figma 9.2s GSAP 复刻、Lottie 播放器
 tools/
   new-project / keyframes / export-video / contact-sheet .mjs
@@ -62,9 +62,9 @@ Node ≥ 20 · pnpm · macOS Chrome（`CHROME_PATH` 可覆盖）。不需要 ffm
 Figma 读取：Figma 桌面版开启 Dev Mode MCP（`.mcp.json` 已配置 `http://127.0.0.1:3845/mcp`）。
 
 ## 项目管理约定
-- 文件夹：`两位编号-英文短名`（`pnpm new` 自动编号），中文标题写在 `--title` 和项目 README 里
-- 定稿：打 git tag `<文件夹名>-v<n>`，例：`git tag 02-tulip-garden-v1`。之后改了再定稿就打 `-v2`
-  - 回看某次定稿：`git show 02-tulip-garden-v1:projects/02-tulip-garden/timeline.js`
-  - 原样重出旧版视频：`git worktree add ../old 02-tulip-garden-v1` → 在 `../old` 里 `pnpm export --project 02-tulip-garden`
+- 文件夹：`两位编号-英文短名-中文标题`（`pnpm new` 自动编号并带上 `--title`），例：`18-butterfly-garden-蝶舞花园`
+- 定稿：打 git tag `<文件夹名>-v<n>`，例：`git tag 02-tulip-garden-v1`（tag 仍用英文短名，不含中文）。之后改了再定稿就打 `-v2`
+  - 回看某次定稿：`git show 02-tulip-garden-v1:projects/02-tulip-garden-郁金香花园/timeline.js`
+  - 原样重出旧版视频：`git worktree add ../old 02-tulip-garden-v1` → 在 `../old` 里 `pnpm export --project 02-tulip-garden-郁金香花园`
 - 改 `core/` 后，对所有已定稿项目截同样时刻对比，应完全一致
 - 查看所有定稿：`git tag -l`

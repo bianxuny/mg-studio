@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>花园表盘 · 静态确认</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #F2F4F8; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 32px 16px 48px; }
+    h2 { font-size: 15px; font-weight: 600; margin: 0 auto 12px; max-width: 1080px; }
+    p.note { font-size: 13px; color: #697077; margin: 0 auto 16px; max-width: 1080px; line-height: 1.65; }
+    .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 8px rgba(54,64,77,.08); margin: 0 auto 32px; max-width: 1080px; overflow: hidden; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; }
+    .row canvas { width: 100%; height: auto; display: block; }
+    .labels { display: grid; grid-template-columns: 1fr 1fr; text-align: center; font-size: 13px; padding: 0 0 16px; }
+    .labels b { font-weight: 600; } .labels i { font-style: normal; color: #697077; margin-left: 6px; }
+    #scene { width: 100%; max-width: 1080px; height: auto; display: block; }
+  </style>
+</head>
+<body>
+  <h2>① 圆形花圃（放大）</h2>
+  <p class="note">只留黑色屏幕，表壳、表冠、外阴影都去掉了。花圃是世界坐标里的一个圆（等距投成椭圆），等距网格只铺在圆里，
+    花从中心到边缘越来越疏、并向黑里淡出。<b>左</b>：花圃完整在屏内；<b>右</b>：放大一档，左右被屏幕裁掉一点。</p>
+  <div class="card">
+    <div class="row"><canvas id="v0" width="560" height="700"></canvas><canvas id="v1" width="560" height="700"></canvas></div>
+    <div class="labels"><span><b>完整花圃</b><i>u = 0.0095 屏宽</i></span><span><b>大一档</b><i>u = 0.0112</i></span></div>
+  </div>
+
+  <h2>② 实际尺寸（卡片画幅 1080×1244，1:1）</h2>
+  <p class="note">屏幕 396:484 真实比例，高 0.40 × 画高，圆角 0.148 × 屏宽。</p>
+  <div class="card"><canvas id="scene" width="1080" height="1244"></canvas></div>
+
+  <script type="module" src="./watch-preview.js"></script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>二进制多肽 · 静态确认</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&display=block" rel="stylesheet" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #F2F4F8; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 32px 16px 48px; }
+    h2 { font-size: 15px; font-weight: 600; margin: 0 auto 12px; max-width: 1080px; }
+    p.note { font-size: 13px; color: #697077; margin: 0 auto 16px; max-width: 1080px; line-height: 1.75; }
+    .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 8px rgba(54,64,77,.08); margin: 0 auto 32px; max-width: 1080px; overflow: hidden; }
+    .row { display: grid; }
+    .row.two { grid-template-columns: 1fr 1fr; }
+    .row.three { grid-template-columns: 1fr 1fr 1fr; }
+    .row canvas { width: 100%; height: auto; display: block; }
+    .labels { display: grid; text-align: center; font-size: 13px; padding: 0 0 16px; }
+    .labels.two { grid-template-columns: 1fr 1fr; }
+    .labels.three { grid-template-columns: 1fr 1fr 1fr; }
+    .labels b { font-weight: 600; } .labels i { font-style: normal; color: #697077; margin-left: 6px; }
+    #scene { width: 100%; max-width: 1080px; height: auto; display: block; }
+  </style>
+</head>
+<body>
+  <h2>① 材质（四选一，只看球怎么落笔，配色不变）</h2>
+  <p class="note">
+    规则与 15 锁链一致：一个原色 + 原色混 45% 白的亮面，<b>不描边、不做渐变</b>，远淡近实只改透明度。<br />
+    <b>A</b> 亮面 = 受光半球整片，边界是明暗交界线 &nbsp;·&nbsp; <b>B</b> 球身实色、只在受光侧留一圈亮边（链子 v1 的做法）<br />
+    <b>C</b> 沿光向把球切成两半（花瓣式分面） &nbsp;·&nbsp; <b>D</b> 受光半球 + 一枚小高光点
+  </p>
+  <div class="card">
+    <div class="row two">
+      <canvas id="m0" width="540" height="620"></canvas>
+      <canvas id="m1" width="540" height="620"></canvas>
+    </div>
+    <div class="labels two">
+      <span><b>A 明暗交界线</b></span>
+      <span><b>B 实色 + 亮边</b><i>（锁链 v1）</i></span>
+    </div>
+    <div class="row two">
+      <canvas id="m2" width="540" height="620"></canvas>
+      <canvas id="m3" width="540" height="620"></canvas>
+    </div>
+    <div class="labels two">
+      <span><b>C 两色对分</b></span>
+      <span><b>D 亮面 + 小高光</b></span>
+    </div>
+  </div>
+
+  <h2>② 三种状态（放大，暂用 B）</h2>
+  <p class="note">
+    <b>左</b>：3D 球棍模型（位置用 3D 数学算，落笔两色平涂）&nbsp;·&nbsp;
+    <b>中</b>：无数 0 与 1 正在吸附 &nbsp;·&nbsp; <b>右</b>：实体褪去，只剩 0 与 1（键也变成 0/1 串）
+  </p>
+  <div class="card">
+    <div class="row three">
+      <canvas id="v0" width="360" height="620"></canvas>
+      <canvas id="v1" width="360" height="620"></canvas>
+      <canvas id="v2" width="360" height="620"></canvas>
+    </div>
+    <div class="labels three">
+      <span><b>实体</b><i>球棍</i></span>
+      <span><b>吸附中</b><i>0/1 覆盖 55%</i></span>
+      <span><b>全数字</b><i>只剩 0/1</i></span>
+    </div>
+  </div>
+
+  <h2>③ 实际尺寸（卡片画幅 1080×1244，1:1）</h2>
+  <p class="note">模型高 ≈ 0.55 × 画高，中心在画高 0.44；等距网格地面在下方，悬浮软影贴地。</p>
+  <div class="card"><canvas id="scene" width="1080" height="1244"></canvas></div>
+
+  <script type="module" src="./peptide-preview.js"></script>
+</body>
+</html>
