@@ -8,7 +8,7 @@ import { clamp, lerp, ss, TAU, DEG } from '../../core/math.js';
 import { createIso, drawIsoGrid } from '../../core/iso.js';
 import { PALETTE as P } from '../../core/palette.js';
 import { tulipShapes } from '../../core/elements/tulip.js';
-import { SVG_LEG, LEG3D, lathePoint, sampleLeg } from './leg.js';
+import { SVG_LEG, skeleton, sampleSkeleton } from './leg.js';
 
 export const CONFIG = {
   boneH: 62,            // 骨高（世界单位）—— 站在地面上
@@ -94,22 +94,22 @@ export async function createScene(canvas) {
     }
     flowers.sort((a, b) => a.sy - b.sy);
   } else {
-    // ── 3D：车削体轮廓 + 表面撒点（真法线）──
-    const pts = sampleLeg({ minD: CONFIG.minD3d, seed: CONFIG.flowerSeed });
+    // ── 3D：多块骨头（胫腓骨 + 膝 + 踝 + 脚掌）+ 表面撒点（真法线）──
+    const parts = skeleton();
+    const pts = sampleSkeleton({ minD: CONFIG.minD3d, seed: CONFIG.flowerSeed });
     const r = rngOf(CONFIG.flowerSeed + 1);
     for (const p of pts) {
       const [sx, sy, depth] = iso(p.X, p.Y, p.Z);
-      // 生长方向：真实法线 + 一点向上（否则竖直骨头的花会横着长）
+      // 生长方向：真实法线 + 一点向上（竖直骨头的花才不会横着长）
       const dX = p.nx * 0.85, dY = p.ny * 0.85 + 1.0, dZ = p.nz * 0.85;
       const dl = Math.hypot(dX, dY, dZ) || 1;
       const ux = dX / dl, uy = dY / dl, uz = dZ / dl;
-      // 投影到屏幕，得到花在屏幕上的倾角与透视缩短
       const dxs = (ux - uz) * Math.cos(Math.PI / 6) * u;
       const dys = ((ux + uz) * 0.5 - uy) * u;
-      const sl = Math.hypot(dxs, dys) / u;                  // ≈0.5（正对镜头）… 1（侧面）
+      const sl = Math.hypot(dxs, dys) / u;
       const q = r();
       const f = {
-        sx, sy, depth, kt: CONFIG.flowerK,
+        sx, sy, depth, axisDepth: p.ax + p.az, kt: CONFIG.flowerK,
         rot: Math.atan2(dys, dxs) + Math.PI / 2,
         fy: lerp(0.62, 1, clamp((sl - 0.55) / 0.45)),
         o: q < 0.15 ? 0 : q < 0.45 ? 0.5 : 1,
@@ -124,33 +124,26 @@ export async function createScene(canvas) {
     }
     flowers.sort((a, b) => a.depth - b.depth);
 
-    // 轮廓：每个车削体画一条闭合路径（左右包络 + 上下椭圆盖）
-    const silh = (bone) => {
-      const N = 40, A_ = [], B_ = [], Ys = [];
-      for (let i = 0; i <= N; i++) {
-        const t = lerp(bone.t0, bone.t1, i / N);
-        const y = LEG3D.H * t, rad = bone.r(t);
-        const bend = LEG3D.bow * Math.sin(Math.PI * t) * 0.35;
-        const [sx, sy] = iso(bone.dx + bend, y, bone.dz);
-        const a = 1.2247 * rad * u, b = 0.7071 * rad * u;
-        A_.push([sx - a, sy, sx, sy, a, b]);
-      }
-      const p2 = new Path2D();
-      p2.moveTo(A_[0][0], A_[0][1]);
-      for (const q2 of A_) p2.lineTo(q2[0], q2[1]);
-      const top = A_[A_.length - 1];
-      p2.ellipse(top[2], top[3], top[4], top[5], 0, Math.PI, 0, true);   // 顶盖：左 → 上 → 右
-      for (let i = A_.length - 1; i >= 0; i--) p2.lineTo(A_[i][2] + A_[i][4], A_[i][3]);
-      const bot = A_[0];
-      p2.ellipse(bot[2], bot[3], bot[4], bot[5], 0, 0, Math.PI, true);   // 底盖：右 → 下 → 左
-      p2.closePath();
-      return p2;
-    };
-    const tibia = silh(LEG3D.tibia), fibula = silh(LEG3D.fibula);
+    // 每块骨先按远近排序；画法：沿投影折线描边（深灰）→ 再描一次白，
+    // 同一块骨内部的接缝被白色盖掉，只留一条外轮廓。
+    const drawn = parts.map(part => ({
+      part, pr: part.pts.map(q => iso(q[0], q[1], q[2])),
+      depth: part.pts.reduce((s2, q) => s2 + q[0] + q[2], 0) / part.pts.length,
+    })).sort((a, b) => a.depth - b.depth);
+
+    const K = 1.2247;                                  // 等距下圆截面的放大系数
     drawBone = () => {
-      ctx.fillStyle = P.white; ctx.fill(tibia); ctx.fill(fibula);
-      ctx.strokeStyle = CONFIG.outline; ctx.lineWidth = 2.0; ctx.lineJoin = 'round';
-      ctx.stroke(tibia); ctx.stroke(fibula);
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (const { part, pr } of drawn) {
+        for (const pass of ['outline', 'white']) {
+          ctx.strokeStyle = pass === 'outline' ? CONFIG.outline : P.white;
+          for (let i = 0; i < pr.length - 1; i++) {
+            const w = part.r[i] * K * u * 2;
+            ctx.lineWidth = pass === 'outline' ? w + 3.2 : w;
+            ctx.beginPath(); ctx.moveTo(pr[i][0], pr[i][1]); ctx.lineTo(pr[i + 1][0], pr[i + 1][1]); ctx.stroke();
+          }
+        }
+      }
     };
   }
   console.log(`[leg-bloom] v=${V} flowers=${flowers.length}`);
@@ -179,10 +172,9 @@ export async function createScene(canvas) {
 
     if (V === '3d') {
       // 背面（depth 小于骨轴的花）先画，再画骨，再画正面的花
-      const dz = LEG3D.tibia.dz + 0;
-      for (const f of flowers) if (f.depth < dz) drawTulip(f, t);
+      for (const f of flowers) if (f.depth < f.axisDepth) drawTulip(f, t);
       drawBone();
-      for (const f of flowers) if (f.depth >= dz) drawTulip(f, t);
+      for (const f of flowers) if (f.depth >= f.axisDepth) drawTulip(f, t);
     } else {
       drawBone();
       for (const f of flowers) drawTulip(f, t);
