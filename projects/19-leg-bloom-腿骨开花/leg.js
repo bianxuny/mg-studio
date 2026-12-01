@@ -122,56 +122,153 @@ export function sampleSkeleton({ minD = 2.6, seed = 7, footDensity = 0.55, parts
   return pts;
 }
 
-// ── 胸廓：12 对肋骨 + 胸骨 + 脊柱（同样的 {pts, r} 结构，直接复用采样与描边）──
-export function ribcage() {
-  const parts = [];
-  // 朝向：正面偏左 58°（不是正对角），胸骨在屏幕左下、脊柱右上，前后不重叠
-  const PHI = 58 * Math.PI / 180;
-  const D = [Math.cos(PHI), Math.sin(PHI)];      // 前（朝向镜头）
-  const L = [Math.sin(PHI), -Math.cos(PHI)];     // 侧（屏幕向右）
-  const RIBS = 12, N = 18;
-  const Y0 = 52, Y1 = 7;                         // 第 1 对到第 12 对的脊柱端高度
-  const yOf = t => lerp(Y0, Y1, t);
-  // 侧面最大半径：上窄下宽，最宽在第 8–9 对附近，浮肋再收一点
-  const rOf = t => t < 0.62 ? lerp(8.4, 14.4, sm(t / 0.62)) : lerp(14.4, 12.6, sm((t - 0.62) / 0.38));
-  // 前端（贴胸骨）的半宽：上端窄（胸骨柄）、下端宽（胸骨体）
-  const fOf = t => lerp(4.2, 5.2, sm(t * 1.15));
 
-  for (let i = 0; i < RIBS; i++) {
-    const t = i / (RIBS - 1);
-    const y0 = yOf(t);
-    const R = rOf(t), F = fOf(t);
-    const drop = i >= 10 ? 1.0 : 1.6 + 3.0 * t;          // 越往下，向前下垂越多（浮肋不垂）
-    const amax = i >= 10 ? lerp(2.05, 1.45, (i - 10) / 1) : Math.PI * 0.995;  // 最后两对是浮肋，不到胸骨
+// ════════════════════════════════════════════════════════════════════
+// 胸廓（低多边形网格）：12 对肋骨 + 胸骨 + 脊柱
+// 每块骨是一个 group（三角面数组），渲染时整组先描深灰轮廓、再填白 ——
+// 所以面片之间不出现内部边，只在骨与骨的重叠处留一条线。
+// 体坐标：u 横向（+ = 画面右）、v 前方（+ = 朝向镜头）、y 向上。
+// ════════════════════════════════════════════════════════════════════
+const PHI = 60 * Math.PI / 180;                      // 身体朝向（避开正对角，前后不重叠）
+const SC = 1.22;                                     // 整体尺度（与腿骨的存在感对齐）
+const F_DIR = [Math.cos(PHI), Math.sin(PHI)];        // 前 → 世界 (X,Z)
+const L_DIR = [Math.sin(PHI), -Math.cos(PHI)];       // u → 世界 (X,Z)
+const P3 = (u, y, v) => [F_DIR[0] * v * SC + L_DIR[0] * u * SC, y * SC - 8.6, F_DIR[1] * v * SC + L_DIR[1] * u * SC];
+const n3 = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
-    for (const side of [-1, 1]) {
-      const pts = [], rs = [];
-      for (let k = 0; k <= N; k++) {
-        const a = (amax * k) / N;
-        const lobe = R * (0.92 + 0.14 * Math.sin(a));
-        const kf = sm((a - 0.66 * Math.PI) / (0.34 * Math.PI));
-        const rr = lerp(lobe, F, kf);            // 到前端统一收到 F，肋骨都落到胸骨上
-        const ux = Math.cos(a) * -D[0] + Math.sin(a) * side * L[0];
-        const uz = Math.cos(a) * -D[1] + Math.sin(a) * side * L[1];
-        const y = y0 - drop * Math.pow(a / Math.PI, 1.35);
-        pts.push([ux * rr, y, uz * rr]);
-        rs.push(0.58 + 0.12 * Math.cos(a));      // 靠脊柱略粗，靠胸骨略细
-      }
-      parts.push({ name: 'rib', ...tube(pts, rs, 1) });
+const CS6 = [[1, 0], [0.55, 1], [-0.55, 1], [-1, 0], [-0.55, -1], [0.55, -1]];   // 六边形截面
+const CS4 = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+// 横截面的侧向参考点：让 R 落在 lateral 上（竖直骨段若用身体轴会与切线平行、截面退化）
+const axSide = p => [p[0] + L_DIR[0], p[1], p[2] + L_DIR[1]];
+
+// 沿折线扫出实体：hw = 沿 B 的半宽，ht = 沿径向的半厚（都可给函数，逐站变化）
+function sweep(centers, hw, ht, cs, axisOf) {
+  const rings = [];
+  for (let k = 0; k < centers.length; k++) {
+    const p = centers[k];
+    const p0 = centers[Math.max(0, k - 1)], p1 = centers[Math.min(centers.length - 1, k + 1)];
+    const T = n3([p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]);
+    const ax = axisOf(p);
+    let R = n3([p[0] - ax[0], 0, p[2] - ax[2]]);
+    if (!isFinite(R[0]) || (R[0] === 0 && R[2] === 0)) R = [L_DIR[0], 0, L_DIR[1]];
+    let B = n3(cross(T, R));
+    if (Math.hypot(B[0], B[1], B[2]) < 0.2) B = [0, 1, 0];
+    const w = typeof hw === 'function' ? hw(k) : hw;
+    const t = typeof ht === 'function' ? ht(k) : ht;
+    rings.push(cs.map(([a, b]) => [p[0] + B[0] * w * a + R[0] * t * b, p[1] + B[1] * w * a + R[1] * t * b, p[2] + B[2] * w * a + R[2] * t * b]));
+  }
+  const tris = [], n = cs.length;
+  for (let k = 0; k < rings.length - 1; k++) {
+    const A = rings[k], Bn = rings[k + 1];
+    for (let j = 0; j < n; j++) {
+      const j2 = (j + 1) % n;
+      tris.push([A[j], A[j2], Bn[j2]], [A[j], Bn[j2], Bn[j]]);
     }
   }
-  // 胸骨：正前方一块竖板，上窄下宽
-  parts.push({ name: 'sternum', ...tube([
-    [D[0] * 3.0, 51.5, D[1] * 3.0], [D[0] * 3.9, 42, D[1] * 3.9],
-    [D[0] * 5.0, 28, D[1] * 5.0], [D[0] * 5.2, 15, D[1] * 5.2]], [1.15, 1.55, 1.6, 1.15], 5) });
-  // 脊柱：后方一列；每对肋骨的起点处加一块椎体
-  parts.push({ name: 'spine', ...tube([[-D[0] * 5.4, 50.5, -D[1] * 5.4], [-D[0] * 5.8, 30, -D[1] * 5.8], [-D[0] * 5.5, 6, -D[1] * 5.5]], [1.5, 1.7, 1.4], 8) });
-  for (let i = 0; i < RIBS; i++) {
-    const half = 1.5;
-    const y = yOf(i / (RIBS - 1));
-    parts.push({ name: 'vertebra', ...tube([
-      [-D[0] * 5.6 - L[0] * half, y, -D[1] * 5.6 - L[1] * half],
-      [-D[0] * 5.6 + L[0] * half, y, -D[1] * 5.6 + L[1] * half]], [1.3, 1.3], 2) });
+  const last = rings[rings.length - 1];
+  for (let j = 1; j < n - 1; j++) {
+    tris.push([rings[0][0], rings[0][j + 1], rings[0][j]]);
+    tris.push([last[0], last[j], last[j + 1]]);
   }
-  return parts;
+  return tris;
+}
+
+export function ribMesh() {
+  const groups = [];
+  const RIBS = 12, N = 20;
+  const BF = 9.4;                                   // 前端（胸骨面）统一的深度
+  const yTop = t => 50 - 39 * Math.pow(t, 1.22);
+  const Wof = t => t < 0.63 ? lerp(7.0, 15.0, sm(t / 0.63)) : lerp(15.0, 11.6, sm((t - 0.63) / 0.37));
+  const Bof = t => t < 0.63 ? lerp(5.1, 9.2, sm(t / 0.63)) : lerp(9.2, 7.8, sm((t - 0.63) / 0.37));
+  // 弧长：前 7 对到胸骨；8–10 到肋缘；11、12 是浮肋
+  const AMAX = [1, 1, 1, 1, 1, 1, 1, 0.985, 0.955, 0.925, 0.74, 0.60].map(k => Math.PI * k);
+  const sternHW = y => y >= 45 ? lerp(3.25, 3.75, sm((y - 45) / 8))
+    : y >= 29 ? lerp(2.55, 3.25, sm((y - 29) / 16))
+      : lerp(0.75, 2.55, sm((y - 24) / 5));
+
+  // ── 肋骨：曲线 + 扁截面（宽 1.3、厚 0.5）──
+  for (let i = 0; i < RIBS; i++) {
+    const t = i / (RIBS - 1), W = Wof(t), Bb = Bof(t), yt = yTop(t);
+    const amax = AMAX[i], drop = 3.4 + 7.2 * sm(t);
+    for (const side of [-1, 1]) {
+      const ctr = [];
+      for (let k = 0; k <= N; k++) {
+        const a = amax * k / N;
+        const y = yt - drop * Math.pow(a / Math.PI, 1.45);
+        const v = lerp(-Bb, BF, (1 - Math.cos(a)) / 2);
+        const edge = i <= 6 ? sternHW(y) - 0.2 : 0;                 // 前 7 对落到胸骨边
+        const u = (Math.sin(a) * W * (0.94 + 0.10 * Math.sin(a)) + edge * sm(a / amax)) * side;
+        ctr.push(P3(u, y, v));
+      }
+      const tris = sweep(ctr, k => 1.55 - 0.50 * (k / N), k => 0.32 - 0.08 * (k / N), CS6,
+        p => [0, p[1], 0]);
+      groups.push({ name: 'rib', tris });
+    }
+  }
+
+  // ── 胸骨：一块竖板，上宽（柄）中直（体）下尖（剑突）──
+  {
+    const LV = [[50.8, 2.35], [48.6, 2.8], [45.5, 2.62], [42, 2.45], [37, 2.34], [32, 2.24], [28.6, 2.05], [27.0, 1.25], [25.8, 0.45]];
+    const vB = BF - 0.05, vF = BF + 0.52, tris = [];
+    const quad = (A, B, C, D) => tris.push([A, B, C], [A, C, D]);
+    const ring = (y, w) => [P3(w, y, vF), P3(-w, y, vF), P3(-w, y, vB), P3(w, y, vB)];
+    const R = LV.map(([y, w]) => ring(y, w));
+    for (let k = 0; k < R.length - 1; k++) for (let j = 0; j < 4; j++) {
+      const j2 = (j + 1) % 4;
+      quad(R[k][j], R[k][j2], R[k + 1][j2], R[k + 1][j]);
+    }
+    quad(R[0][0], R[0][1], R[0][2], R[0][3]);
+    const L = R[R.length - 1];
+    quad(L[0], L[1], L[2], L[3]);
+    groups.push({ name: 'sternum', tris });
+  }
+
+  // ── 脊柱：12 块椎体 + 棘突，连成一列 ──
+  {
+    const tris = [];
+    for (let i = 0; i < RIBS; i++) {
+      const t = i / (RIBS - 1), Bb = Bof(t), y = yTop(t) + 0.5;
+      // 椎体：前后薄、左右宽的一段方柱（横截面沿 lateral 展开）
+      tris.push(...sweep([P3(0, y, -Bb - 0.1), P3(0, y, -Bb - 1.9)], 1.3, 1.7, CS4, axSide));
+      // 棘突：向后下方伸出，逐渐收细
+      tris.push(...sweep([
+        P3(0, y - 0.2, -Bb - 1.8), P3(0, y - 1.6, -Bb - 3.4), P3(0, y - 2.4, -Bb - 4.0),
+      ], k => [0.7, 0.44, 0.22][k], k => [0.8, 0.5, 0.25][k], CS4, axSide));
+    }
+    groups.push({ name: 'spine', tris });
+  }
+
+  return groups;
+}
+
+// ── 在网格面上撒点（按面积加权），返回位置 + 面法线 ──
+export function sampleMesh(groups, { count = 190, minD = 2.2, seed = 7 } = {}) {
+  let a = seed >>> 0;
+  const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const faces = [];
+  let total = 0;
+  const sub = (u, v) => [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
+  for (const g of groups) for (const [A, B, C] of g.tris) {
+    const ab = sub(B, A), ac = sub(C, A);
+    const n = cross(ab, ac);
+    const area = Math.hypot(n[0], n[1], n[2]) / 2;
+    if (area < 1e-6) continue;
+    const c = [(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3];
+    faces.push({ A, B, C, c, n: n3(n), area, part: g.name });
+    total += area;
+  }
+  const pts = [];
+  const near = (p) => pts.some(q => (q.X - p[0]) ** 2 + (q.Y - p[1]) ** 2 + (q.Z - p[2]) ** 2 < minD * minD);
+  for (let tries = 0; tries < count * 60 && pts.length < count; tries++) {
+    let pick = rnd() * total, f = faces[0];
+    for (const g of faces) { pick -= g.area; if (pick <= 0) { f = g; break; } }
+    let r1 = rnd(), r2 = rnd();
+    if (r1 + r2 > 1) { r1 = 1 - r1; r2 = 1 - r2; }
+    const X = f.A[0] + (f.B[0] - f.A[0]) * r1 + (f.C[0] - f.A[0]) * r2;
+    const Y = f.A[1] + (f.B[1] - f.A[1]) * r1 + (f.C[1] - f.A[1]) * r2;
+    const Z = f.A[2] + (f.B[2] - f.A[2]) * r1 + (f.C[2] - f.A[2]) * r2;
+    if (near([X, Y, Z])) continue;
+    pts.push({ part: f.part, X, Y, Z, nx: f.n[0], ny: f.n[1], nz: f.n[2], ax: 0, az: 0 });
+  }
+  return pts;
 }
