@@ -83,14 +83,15 @@ export function skeleton() {
 const nrm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-export function sampleSkeleton({ minD = 2.6, seed = 7, footDensity = 0.55 } = {}) {
+export function sampleSkeleton({ minD = 2.6, seed = 7, footDensity = 0.55, parts: partsIn = null } = {}) {
   let a = seed >>> 0;
   const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const parts = skeleton();
+  const parts = partsIn || skeleton();
   const pts = [];
   const near = (X, Y, Z) => pts.some(p => (p.X - X) ** 2 + (p.Y - Y) ** 2 + (p.Z - Z) ** 2 < minD * minD);
   const isFoot = n => n === 'heel' || n === 'midfoot' || n === 'meta' || n === 'toe';
-  const baseCount = { tibia: 150, fibula: 46, condyle: 7, malleolus: 5, heel: 22, midfoot: 16, meta: 12, toe: 9 };
+  const baseCount = { tibia: 150, fibula: 46, condyle: 7, malleolus: 5, heel: 22, midfoot: 16, meta: 12, toe: 9,
+    rib: 7, sternum: 14, spine: 8, vertebra: 3 };
 
   for (const part of parts) {
     const target = Math.max(1, Math.round((baseCount[part.name] ?? 10) * (isFoot(part.name) ? footDensity : 1)));
@@ -119,4 +120,58 @@ export function sampleSkeleton({ minD = 2.6, seed = 7, footDensity = 0.55 } = {}
     }
   }
   return pts;
+}
+
+// ── 胸廓：12 对肋骨 + 胸骨 + 脊柱（同样的 {pts, r} 结构，直接复用采样与描边）──
+export function ribcage() {
+  const parts = [];
+  // 朝向：正面偏左 58°（不是正对角），胸骨在屏幕左下、脊柱右上，前后不重叠
+  const PHI = 58 * Math.PI / 180;
+  const D = [Math.cos(PHI), Math.sin(PHI)];      // 前（朝向镜头）
+  const L = [Math.sin(PHI), -Math.cos(PHI)];     // 侧（屏幕向右）
+  const RIBS = 12, N = 18;
+  const Y0 = 52, Y1 = 7;                         // 第 1 对到第 12 对的脊柱端高度
+  const yOf = t => lerp(Y0, Y1, t);
+  // 侧面最大半径：上窄下宽，最宽在第 8–9 对附近，浮肋再收一点
+  const rOf = t => t < 0.62 ? lerp(8.4, 14.4, sm(t / 0.62)) : lerp(14.4, 12.6, sm((t - 0.62) / 0.38));
+  // 前端（贴胸骨）的半宽：上端窄（胸骨柄）、下端宽（胸骨体）
+  const fOf = t => lerp(4.2, 5.2, sm(t * 1.15));
+
+  for (let i = 0; i < RIBS; i++) {
+    const t = i / (RIBS - 1);
+    const y0 = yOf(t);
+    const R = rOf(t), F = fOf(t);
+    const drop = i >= 10 ? 1.0 : 1.6 + 3.0 * t;          // 越往下，向前下垂越多（浮肋不垂）
+    const amax = i >= 10 ? lerp(2.05, 1.45, (i - 10) / 1) : Math.PI * 0.995;  // 最后两对是浮肋，不到胸骨
+
+    for (const side of [-1, 1]) {
+      const pts = [], rs = [];
+      for (let k = 0; k <= N; k++) {
+        const a = (amax * k) / N;
+        const lobe = R * (0.92 + 0.14 * Math.sin(a));
+        const kf = sm((a - 0.66 * Math.PI) / (0.34 * Math.PI));
+        const rr = lerp(lobe, F, kf);            // 到前端统一收到 F，肋骨都落到胸骨上
+        const ux = Math.cos(a) * -D[0] + Math.sin(a) * side * L[0];
+        const uz = Math.cos(a) * -D[1] + Math.sin(a) * side * L[1];
+        const y = y0 - drop * Math.pow(a / Math.PI, 1.35);
+        pts.push([ux * rr, y, uz * rr]);
+        rs.push(0.58 + 0.12 * Math.cos(a));      // 靠脊柱略粗，靠胸骨略细
+      }
+      parts.push({ name: 'rib', ...tube(pts, rs, 1) });
+    }
+  }
+  // 胸骨：正前方一块竖板，上窄下宽
+  parts.push({ name: 'sternum', ...tube([
+    [D[0] * 3.0, 51.5, D[1] * 3.0], [D[0] * 3.9, 42, D[1] * 3.9],
+    [D[0] * 5.0, 28, D[1] * 5.0], [D[0] * 5.2, 15, D[1] * 5.2]], [1.15, 1.55, 1.6, 1.15], 5) });
+  // 脊柱：后方一列；每对肋骨的起点处加一块椎体
+  parts.push({ name: 'spine', ...tube([[-D[0] * 5.4, 50.5, -D[1] * 5.4], [-D[0] * 5.8, 30, -D[1] * 5.8], [-D[0] * 5.5, 6, -D[1] * 5.5]], [1.5, 1.7, 1.4], 8) });
+  for (let i = 0; i < RIBS; i++) {
+    const half = 1.5;
+    const y = yOf(i / (RIBS - 1));
+    parts.push({ name: 'vertebra', ...tube([
+      [-D[0] * 5.6 - L[0] * half, y, -D[1] * 5.6 - L[1] * half],
+      [-D[0] * 5.6 + L[0] * half, y, -D[1] * 5.6 + L[1] * half]], [1.3, 1.3], 2) });
+  }
+  return parts;
 }

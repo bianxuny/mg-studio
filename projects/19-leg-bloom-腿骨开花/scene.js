@@ -8,7 +8,7 @@ import { clamp, lerp, ss, TAU, DEG } from '../../core/math.js';
 import { createIso, drawIsoGrid } from '../../core/iso.js';
 import { PALETTE as P } from '../../core/palette.js';
 import { tulipShapes } from '../../core/elements/tulip.js';
-import { SVG_LEG, skeleton, sampleSkeleton } from './leg.js';
+import { SVG_LEG, skeleton, ribcage, sampleSkeleton } from './leg.js';
 
 export const CONFIG = {
   boneH: 62,            // 骨高（世界单位）—— 站在地面上
@@ -95,8 +95,8 @@ export async function createScene(canvas) {
     flowers.sort((a, b) => a.sy - b.sy);
   } else {
     // ── 3D：多块骨头（胫腓骨 + 膝 + 踝 + 脚掌）+ 表面撒点（真法线）──
-    const parts = skeleton();
-    const pts = sampleSkeleton({ minD: CONFIG.minD3d, seed: CONFIG.flowerSeed });
+    const parts = V === 'ribs' ? ribcage() : skeleton();
+    const pts = sampleSkeleton({ minD: CONFIG.minD3d, seed: CONFIG.flowerSeed, parts });
     const r = rngOf(CONFIG.flowerSeed + 1);
     for (const p of pts) {
       const [sx, sy, depth] = iso(p.X, p.Y, p.Z);
@@ -170,7 +170,7 @@ export async function createScene(canvas) {
     ctx.fillStyle = P.white; ctx.fillRect(0, 0, W, H);
     drawIsoGrid(ctx, iso, u, { extent: 84, color: P.grid });
 
-    if (V === '3d') {
+    if (V !== '2d') {
       // 背面（depth 小于骨轴的花）先画，再画骨，再画正面的花
       for (const f of flowers) if (f.depth < f.axisDepth) drawTulip(f, t);
       drawBone();
