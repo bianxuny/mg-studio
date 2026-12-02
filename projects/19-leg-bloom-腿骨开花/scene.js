@@ -1,29 +1,38 @@
-// 腿骨开花 —— 画面层（第 3 版：2D / 3D 腿骨 / 肋骨）
-// 设计逻辑同 06「药丸开花」，承载物换成骨骼，且**等距地站在网格平面上**。
-//   ?v=2d    用户 SVG 原件整平后当平面（白填充 + 一条中性深灰描边）
-//   ?v=3d    多块骨头拼的腿骨（胫腓骨 + 踝 + 脚掌），管状扫掠
-//   ?v=ribs  胸廓：低多边形网格（12 对肋骨 + 胸骨 + 脊柱），按面铺色
+// 腿骨开花 —— 画面层（第 4 版：动画）
+// 设计逻辑同 06「药丸开花」，承载物换成骨骼，等距地站在网格平面上。
+//   ?v=ribs  胸廓（默认）：低多边形网格；花只长在 12 对肋骨上，胸骨与脊柱不长花
+//   ?v=3d    腿骨骨架（静态对照）
+//   ?v=2d    用户 SVG 原件整平（静态对照）
+// 节奏：生长（自下而上）→ 盛开 → 花瓣脱落 → 绕胸廓回旋 → 茎叶消散
 // 只做 Canvas 2D 平涂：白底 + 中性深灰描边 + 极浅的三档灰（按面的朝向分），无光照。
 import { ACTS } from './timeline.js';
-import { clamp, lerp, ss, TAU, DEG } from '../../core/math.js';
+import { rng, clamp, lerp, ss, backOut, TAU, DEG } from '../../core/math.js';
 import { createIso, drawIsoGrid } from '../../core/iso.js';
 import { PALETTE as P } from '../../core/palette.js';
 import { tulipShapes } from '../../core/elements/tulip.js';
+import { drawPetal, petalTones, PETAL_BLUES } from '../../core/elements/petal.js';
 import { SVG_LEG, skeleton, ribMesh, sampleSkeleton, sampleMesh } from './leg.js';
 
 export const CONFIG = {
-  boneH: 62,            // 骨高（世界单位）—— 站在地面上
+  boneH: 62,            // 骨高（世界单位）
   outline: '#4A4F55',   // 中性深灰描边
   flowerK: 1.20,        // 每局部单位的像素（与 06 的花大小接近）
   minD2d: 3.6,          // 2D 版撒点的最小间距（SVG 单位）
   minD3d: 3.0,          // 3D 版撒点的最小间距（世界单位）
-  ribsCount: 140,       // 肋骨版的撒点数
+  ribsCount: 220,       // 肋骨版的撒点数（只撒在肋骨上）
   flowerSeed: 191,
+  backAlpha: 0.72,      // 背面的花整体不透明度（远淡近实）
+  petalsPer: 6,         // 每朵花脱落的花瓣数
+  orbit: [0.85, 2.1],   // 回旋半径（× 胸廓半宽）
+  orbitFlat: 0.36,      // 回旋椭圆的扁度（等距视角）
+  orbitLayer: 0.45,     // 回旋上下起伏
+  petalGrow: 1.6,       // 花瓣飞起后放大倍数
+  leafBits: 2,          // 每朵花消散时碎出的绿色小叶片数
 };
 
-// 低多边形面片的三档灰：按面法线与镜头方向的夹角分（朝镜头 / 侧 / 背）
-const CAM = [0.56, 0.62, 0.56];
-const TONE = ['#FFFFFF', '#E4EAF0', '#C6D1DC'];
+// 低多边形面片的三档灰：按面法线分（朝上 / 斜面 / 侧面）
+const CAM = [0.577, 0.577, 0.577];   // 等距镜头方向（+X +Y +Z）
+const TONE = ['#FFFFFF', '#EDF1F5', '#D3DCE5'];
 
 const cache = new Map();
 function shape(o, bend, stem, tone) {
@@ -39,26 +48,26 @@ function shape(o, bend, stem, tone) {
 export async function createScene(canvas) {
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
-  const { iso, u } = createIso(W, H, { originX: 0.5, originY: 0.7 });
-  const V = new URLSearchParams(location.search).get('v') || '2d';
+  const { iso, u } = createIso(W, H, { originX: 0.5, originY: 0.635 });
   const QS = new URLSearchParams(location.search);
-  const NF = QS.has('n') ? +QS.get('n') : CONFIG.ribsCount;   // ?n=0 只看骨头
+  const V = QS.get('v') || 'ribs';
+  const NF = QS.has('n') ? +QS.get('n') : CONFIG.ribsCount;
   const G = iso(0, 0, 0);                                  // 骨骼落脚点（等距网格原点）
 
-  let flowers = [], drawBone = () => {};
+  let flowers = [], petals = [], drawBone = () => {};
+  let C = [W / 2, H / 2], half = 100;
 
   if (V === '2d') {
     // ── 2D：SVG 原件整平（去掉它原本的倾角），白填充 + 单条描边 ──
-    const s2 = (CONFIG.boneH * u) / SVG_LEG.height;        // SVG 单位 → 像素
-    const baseSvg = SVG_LEG.base;                           // 骨骼在 SVG 里的脚底中点
+    const s2 = (CONFIG.boneH * u) / SVG_LEG.height;
+    const baseSvg = SVG_LEG.base;
     const paths = SVG_LEG.bones.map(p => ({ fill: p.fill, path: new Path2D(p.d) }));
 
     drawBone = () => {
       ctx.save();
       ctx.translate(G[0], G[1]); ctx.scale(s2, s2);
-      ctx.rotate(SVG_LEG.tilt * DEG);                        // 把原稿的倾斜转回来，骨头站直
+      ctx.rotate(SVG_LEG.tilt * DEG);
       ctx.translate(-baseSvg[0], -baseSvg[1]);
-      // 先描边再填充：内部的接缝被白色盖住，只剩外轮廓
       ctx.strokeStyle = CONFIG.outline; ctx.lineWidth = 4.2 / s2; ctx.lineJoin = 'round';
       for (const p of paths) ctx.stroke(p.path);
       ctx.fillStyle = P.white;
@@ -66,7 +75,6 @@ export async function createScene(canvas) {
       ctx.restore();
     };
 
-    // 花：在骨骼形状里撒点（SVG 坐标），向上生长，两侧微张
     const hit = document.createElement('canvas').getContext('2d');
     const inBone = (x, y) => paths.some(p => hit.isPointInPath(p.path, x, y));
     const [vx, vy, vw, vh] = SVG_LEG.viewBox;
@@ -86,34 +94,28 @@ export async function createScene(canvas) {
       const px = (x - baseSvg[0]) * s2, py = (y - baseSvg[1]) * s2;
       const sx = G[0] + c * px - sn * py, sy = G[1] + sn * px + c * py;
       const q = r();
-      const sh = shape(1, 0, 1, 0);
-      const f = { x, y, sx, sy, depth: 0, axisDepth: -1, kt: CONFIG.flowerK, st: 0,
-        rot: ((x - baseSvg[0]) / 14) * 0.30 + (r() - 0.5) * 0.10, fy: 1,
+      const f = { sx, sy, depth: 0, back: false, kt: CONFIG.flowerK,
+        rot: ((x - baseSvg[0]) / 14) * 0.30 + (r() - 0.5) * 0.10, fy: 1, nx: 0, ny: 0,
         o: q < 0.15 ? 0 : q < 0.45 ? 0.5 : 1,
         bend: Math.round((r() - 0.5) * 6) / 5,
         stem: [0.8, 0.9, 1.0][Math.floor(r() * 3)],
         tone: r() < 0.2 ? 1 : r() < 0.25 ? -1 : 0,
-        ph: r() * TAU };
-      const sh2 = shape(f.o, f.bend, f.stem, f.tone);
-      f.gx = sh2.ground[0]; f.gy = sh2.ground[1];
-      void sh;
+        ph: r() * TAU, tg: -99, td: Infinity, tv: Infinity };
+      const sh = shape(f.o, f.bend, f.stem, f.tone);
+      f.gx = sh.ground[0]; f.gy = sh.ground[1]; f.L = sh.L;
       flowers.push(f);
       const key = `${Math.floor(x / CELL)},${Math.floor(y / CELL)}`;
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(f);
     }
     flowers.sort((a, b) => a.sy - b.sy);
-  } else {
-    // ── 3D（腿骨 / 肋骨）：表面撒点 + 真实法线；背面先画、被骨挡住 ──
-    const groups = V === 'ribs' ? ribMesh() : null;
-    const pts = groups
-      ? sampleMesh(groups, { count: NF, minD: CONFIG.minD3d, seed: CONFIG.flowerSeed })
-      : sampleSkeleton({ minD: CONFIG.minD3d, seed: CONFIG.flowerSeed });
+  } else if (V === '3d') {
+    // ── 腿骨骨架（静态对照）──
+    const parts = skeleton();
+    const pts = sampleSkeleton({ minD: CONFIG.minD3d, seed: CONFIG.flowerSeed });
     const r = rngOf(CONFIG.flowerSeed + 1);
-
     for (const p of pts) {
       const [sx, sy, depth] = iso(p.X, p.Y, p.Z);
-      // 生长方向：真实法线 + 一点向上（竖直骨头的花才不会横着长）
       const dX = p.nx * 0.85, dY = p.ny * 0.85 + 1.0, dZ = p.nz * 0.85;
       const dl = Math.hypot(dX, dY, dZ) || 1;
       const ux = dX / dl, uy = dY / dl, uz = dZ / dl;
@@ -121,113 +123,241 @@ export async function createScene(canvas) {
       const dys = ((ux + uz) * 0.5 - uy) * u;
       const sl = Math.hypot(dxs, dys) / u;
       const q = r();
-      const f = {
-        sx, sy, depth, axisDepth: p.ax + p.az, kt: CONFIG.flowerK,
-        rot: Math.atan2(dys, dxs) + Math.PI / 2,
+      const f = { sx, sy, depth, back: depth < p.ax + p.az, kt: CONFIG.flowerK,
+        rot: Math.atan2(dys, dxs) + Math.PI / 2, nx: 0, ny: 0,
         fy: lerp(0.62, 1, clamp((sl - 0.55) / 0.45)),
         o: q < 0.15 ? 0 : q < 0.45 ? 0.5 : 1,
         bend: Math.round((r() - 0.5) * 6) / 5,
         stem: [0.8, 0.9, 1.0][Math.floor(r() * 3)],
         tone: r() < 0.2 ? 1 : r() < 0.25 ? -1 : 0,
-        ph: r() * TAU,
-      };
+        ph: r() * TAU, tg: -99, td: Infinity, tv: Infinity };
       const sh = shape(f.o, f.bend, f.stem, f.tone);
-      f.gx = sh.ground[0]; f.gy = sh.ground[1];
+      f.gx = sh.ground[0]; f.gy = sh.ground[1]; f.L = sh.L;
       flowers.push(f);
     }
     flowers.sort((a, b) => a.depth - b.depth);
 
-    if (groups) {
-      // ── 肋骨：每块骨一个 group。整组先铺"膨胀过的深灰"当轮廓，
-      //    再按面朝向铺白/浅灰；背向镜头的一面直接剔除（封闭实体）。 ──
+    const drawn = parts.map(part => ({
+      part, pr: part.pts.map(q => iso(q[0], q[1], q[2])),
+      depth: part.pts.reduce((s2, q) => s2 + q[0] + q[2], 0) / part.pts.length,
+    })).sort((a, b) => a.depth - b.depth);
+    const K = 1.2247;
+    drawBone = () => {
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (const { part, pr } of drawn) {
+        for (const pass of ['outline', 'white']) {
+          ctx.strokeStyle = pass === 'outline' ? CONFIG.outline : P.white;
+          for (let i = 0; i < pr.length - 1; i++) {
+            const w = part.r[i] * K * u * 2;
+            ctx.lineWidth = pass === 'outline' ? w + 3.2 : w;
+            ctx.beginPath(); ctx.moveTo(pr[i][0], pr[i][1]); ctx.lineTo(pr[i + 1][0], pr[i + 1][1]); ctx.stroke();
+          }
+        }
+      }
+    };
+  } else {
+    // ══ 胸廓（默认）：低多边形网格 + 动画 ══
+    const groups = ribMesh();
+    const ribs = groups.filter(g => g.name === 'rib');     // ← 只有肋骨长花
+    const pts = sampleMesh(ribs, { count: NF, minD: CONFIG.minD3d, seed: CONFIG.flowerSeed });
+
+    // 世界里的高度范围 → 生长/脱落/消散都按「自下而上」扫
+    let y0 = Infinity, y1 = -Infinity;
+    for (const p of pts) { if (p.Y < y0) y0 = p.Y; if (p.Y > y1) y1 = p.Y; }
+    const r = rngOf(CONFIG.flowerSeed + 1);
+
+    for (const p of pts) {
+      const [sx, sy, depth] = iso(p.X, p.Y, p.Z);
+      const dX = p.nx * 0.85, dY = p.ny * 0.85 + 1.0, dZ = p.nz * 0.85;
+      const dl = Math.hypot(dX, dY, dZ) || 1;
+      const ux = dX / dl, uy = dY / dl, uz = dZ / dl;
+      const dxs = (ux - uz) * Math.cos(Math.PI / 6) * u;
+      const dys = ((ux + uz) * 0.5 - uy) * u;
+      const sl = Math.hypot(dxs, dys) / u;
+      const q = r(), ax = clamp((p.Y - y0) / Math.max(1e-3, y1 - y0));
+      const f = {
+        sx, sy, depth, ax, kt: CONFIG.flowerK,
+        rot: Math.atan2(dys, dxs) + Math.PI / 2,
+        fy: lerp(0.62, 1, clamp((sl - 0.55) / 0.45)),
+        // 法线背向镜头 = 长在胸廓背面（会被骨挡住）
+        back: (p.nx * CAM[0] + p.ny * CAM[1] + p.nz * CAM[2]) <= 0,
+        o: q < 0.15 ? 0 : q < 0.45 ? 0.5 : 1,
+        bend: Math.round((r() - 0.5) * 6) / 5,
+        stem: [0.8, 0.9, 1.0][Math.floor(r() * 3)],
+        tone: r() < 0.2 ? 1 : r() < 0.25 ? -1 : 0,
+        ph: r() * TAU,
+        tg: ACTS.生长 + 2.0 * ax + r() * 0.30,
+        td: ACTS.脱落 + 1.0 * ax + r() * 0.18,
+      };
+      const sh = shape(f.o, f.bend, f.stem, f.tone);
+      f.gx = sh.ground[0]; f.gy = sh.ground[1]; f.L = sh.L;
+      // 屏幕上的生长方向（花的局部「上」）：旋转 rot 后的 (0,-1)
+      f.nx = Math.sin(f.rot); f.ny = -Math.cos(f.rot);
+      // 花头中心（局部 (0,-5)）→ 屏幕，花瓣从这里出发
+      const dx2 = f.kt * (0 - f.gx), dy2 = f.kt * f.fy * (-5 - f.gy);
+      const cc = Math.cos(f.rot), snn = Math.sin(f.rot);
+      f.hx = f.sx + cc * dx2 - snn * dy2; f.hy = f.sy + snn * dx2 + cc * dy2;
+      flowers.push(f);
+    }
+    flowers.sort((a, b) => a.depth - b.depth);
+
+    const rv = rngOf(CONFIG.flowerSeed + 7);
+    for (const f of flowers) f.tv = ACTS.消散 + 1.2 * f.ax + rv() * 0.25;
+
+    // ── 屏幕上的胸廓中心与半宽（回旋围绕它）──
+    {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const g of ribs) for (const tri of g.tris) for (const q of tri) {
+        const s2 = iso(q[0], q[1], q[2]);
+        if (s2[0] < minX) minX = s2[0]; if (s2[0] > maxX) maxX = s2[0];
+        if (s2[1] < minY) minY = s2[1]; if (s2[1] > maxY) maxY = s2[1];
+      }
+      C = [(minX + maxX) / 2, (minY + maxY) / 2];
+      half = Math.max(40, (maxX - minX) / 2);
+    }
+
+    // ── 花瓣：每朵花 petalsPer 片 + 消散时碎出的绿叶 ──
+    const R2 = rngOf(CONFIG.flowerSeed + 21), [r0, r1] = CONFIG.orbit;
+    const GREENS = [petalTones('#00CE70'), petalTones('#00B260')];
+    for (const f of flowers) for (let j = 0; j < CONFIG.petalsPer + CONFIG.leafBits; j++) {
+      const rf = r0 + Math.pow(R2(), 1.5) * (r1 - r0), leaf = j >= CONFIG.petalsPer;
+      petals.push({
+        f, leaf, td: leaf ? f.tv + (j - CONFIG.petalsPer) * 0.06 : f.td + j * 0.025, rf,
+        sx: leaf ? (f.sx + f.hx) / 2 : f.hx, sy: leaf ? (f.sy + f.hy) / 2 : f.hy,
+        ang0: Math.atan2((f.hy - C[1]) / CONFIG.orbitFlat, f.hx - C[0]) + (R2() - 0.5) * TAU * 0.8,
+        w: 1.15 / Math.sqrt(rf / r0), roll: (R2() - 0.5) * 0.4,
+        lay: (R2() - 0.5) * 2 * CONFIG.orbitLayer * half, layF: 0.5 + R2() * 0.7,
+        v: (0.5 + R2()) * half * 0.6, spread: (R2() - 0.5) * 1.2,
+        spin: (R2() - 0.5) * 7, flipF: 3 + R2() * 4, ph: R2() * TAU, a: 0.65 + R2() * 0.35,
+        len: f.kt * (7.5 + R2() * 3) * (leaf ? 0.7 : 1), wob: (R2() - 0.5) * 1.2,
+        tones: leaf ? GREENS[j % 2] : PETAL_BLUES[Math.floor(R2() * PETAL_BLUES.length)],
+      });
+    }
+
+    // ── 骨：静态网格，一次画进离屏画布，之后每帧只 blit ──
+    const off = document.createElement('canvas');
+    off.width = W; off.height = H;
+    {
+      const octx = off.getContext('2d');
       const nrm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
       const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
       const crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
       const drawn = groups.map(g => {
+        // 本组的重心：用来统一三角形的绕向（朝外）
+        let gx = 0, gy = 0, gz = 0, n = 0;
+        for (const [A, B, Cc] of g.tris) { gx += A[0] + B[0] + Cc[0]; gy += A[1] + B[1] + Cc[1]; gz += A[2] + B[2] + Cc[2]; n += 3; }
+        gx /= n; gy /= n; gz /= n;
+
         const faces = [];
         let dsum = 0;
-        for (const [A, B, C] of g.tris) {
-          const pa = iso(A[0], A[1], A[2]), pb = iso(B[0], B[1], B[2]), pc = iso(C[0], C[1], C[2]);
-          let n = nrm(crs(sub(B, A), sub(C, A)));
-          const cx = (A[0] + B[0] + C[0]) / 3, cy = (A[1] + B[1] + C[1]) / 3, cz = (A[2] + B[2] + C[2]) / 3;
-          // 法线朝外（相对身体中轴）：统一绕向，避免三角形方向不一致
-          if (n[0] * (A[0] + B[0] + C[0]) + n[2] * (A[2] + B[2] + C[2]) < 0) n = [-n[0], -n[1], -n[2]];
-          const k = n[0] * CAM[0] + n[1] * CAM[1] + n[2] * CAM[2];
+        for (const [A, B, Cc] of g.tris) {
+          const pa = iso(A[0], A[1], A[2]), pb = iso(B[0], B[1], B[2]), pc = iso(Cc[0], Cc[1], Cc[2]);
+          let nn = nrm(crs(sub(B, A), sub(Cc, A)));
+          const cx = (A[0] + B[0] + Cc[0]) / 3, cy = (A[1] + B[1] + Cc[1]) / 3, cz = (A[2] + B[2] + Cc[2]) / 3;
+          // 朝外：与「重心 → 面心」同向（比用世界轴更稳，顶面不会翻转）
+          if (nn[0] * (cx - gx) + nn[1] * (cy - gy) + nn[2] * (cz - gz) < 0) nn = [-nn[0], -nn[1], -nn[2]];
+          const k = nn[0] * CAM[0] + nn[1] * CAM[1] + nn[2] * CAM[2];
           dsum += (pa[2] + pb[2] + pc[2]) / 3;
           if (k <= 0.02) continue;                       // 背面剔除
-          // 分档：胸骨是正对镜头的一块板 → 正面留白；其余（细骨）按"朝上/朝外"分两档，
-          // 否则白底白面只剩一条描边，肋骨会读成线框图
-          const tone = g.name === 'sternum' ? (k > 0.55 ? 0 : 1)
-            : n[1] > 0.70 ? 0 : n[1] > 0.10 ? 1 : 2;
-          faces.push({ p: [pa, pb, pc], tone, cx, cy, cz });
+          const tone = nn[1] > 0.70 ? 0 : nn[1] > 0.10 ? 1 : 2;
+          faces.push({ p: [pa, pb, pc], tone });
         }
-        return { name: g.name, faces, depth: dsum / Math.max(1, g.tris.length) };
-      }).filter(g => g.faces.length).sort((a, b) => a.depth - b.depth);
+        return { name: g.name, faces, depth: dsum / Math.max(1, g.tris.length) };      }).filter(g => g.faces.length).sort((a, b) => a.depth - b.depth);
 
-      const OUT = 1.5;                                  // 轮廓向外膨胀的像素
-      drawBone = () => {
-        ctx.lineJoin = 'round';
-        for (const g of drawn) {
-          // 轮廓：每个面沿重心方向外扩 OUT 像素，一次性填充 → 只留外缘
-          ctx.beginPath();
-          for (const { p } of g.faces) {
-            const mx = (p[0][0] + p[1][0] + p[2][0]) / 3, my = (p[0][1] + p[1][1] + p[2][1]) / 3;
-            for (let i = 0; i < 3; i++) {
-              const dx = p[i][0] - mx, dy = p[i][1] - my, l = Math.hypot(dx, dy) || 1;
-              const x = p[i][0] + (dx / l) * OUT, y = p[i][1] + (dy / l) * OUT;
-              i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-            }
-            ctx.closePath();
+      const OUT = 1.5;
+      octx.lineJoin = 'round';
+      for (const g of drawn) {
+        octx.beginPath();
+        for (const { p } of g.faces) {
+          const mx = (p[0][0] + p[1][0] + p[2][0]) / 3, my = (p[0][1] + p[1][1] + p[2][1]) / 3;
+          for (let i = 0; i < 3; i++) {
+            const dx = p[i][0] - mx, dy = p[i][1] - my, l = Math.hypot(dx, dy) || 1;
+            const x = p[i][0] + (dx / l) * OUT, y = p[i][1] + (dy / l) * OUT;
+            i ? octx.lineTo(x, y) : octx.moveTo(x, y);
           }
-          ctx.fillStyle = CONFIG.outline; ctx.fill();
-          // 面：按朝向分三档白灰
-          for (const { p, tone } of g.faces) {
-            ctx.beginPath();
-            ctx.moveTo(p[0][0], p[0][1]); ctx.lineTo(p[1][0], p[1][1]); ctx.lineTo(p[2][0], p[2][1]); ctx.closePath();
-            ctx.fillStyle = TONE[tone]; ctx.fill();
-          }
+          octx.closePath();
         }
-      };
-    } else {
-      // ── 腿骨：管状扫掠。沿投影折线先描深灰边、再描白，内部的接缝被白色盖掉。 ──
-      const parts = skeleton();
-      const drawn = parts.map(part => ({
-        part, pr: part.pts.map(q => iso(q[0], q[1], q[2])),
-        depth: part.pts.reduce((s2, q) => s2 + q[0] + q[2], 0) / part.pts.length,
-      })).sort((a, b) => a.depth - b.depth);
-      const K = 1.2247;                                  // 等距下圆截面的放大系数
-      drawBone = () => {
-        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        for (const { part, pr } of drawn) {
-          for (const pass of ['outline', 'white']) {
-            ctx.strokeStyle = pass === 'outline' ? CONFIG.outline : P.white;
-            for (let i = 0; i < pr.length - 1; i++) {
-              const w = part.r[i] * K * u * 2;
-              ctx.lineWidth = pass === 'outline' ? w + 3.2 : w;
-              ctx.beginPath(); ctx.moveTo(pr[i][0], pr[i][1]); ctx.lineTo(pr[i + 1][0], pr[i + 1][1]); ctx.stroke();
-            }
-          }
+        octx.fillStyle = CONFIG.outline; octx.fill();
+        for (const { p, tone } of g.faces) {
+          octx.beginPath();
+          octx.moveTo(p[0][0], p[0][1]); octx.lineTo(p[1][0], p[1][1]); octx.lineTo(p[2][0], p[2][1]); octx.closePath();
+          octx.fillStyle = TONE[tone]; octx.fill();
         }
-      };
-    }
-  }
-  console.log(`[leg-bloom] v=${V} flowers=${flowers.length}`);
-
-  function drawTulip(f, t) {
-    const sh = shape(f.o, f.bend, f.stem, f.tone);
-    const sway = 1.1 * Math.sin(t * 1.1 + f.ph);
-    ctx.save();
-    ctx.translate(f.sx, f.sy);
-    ctx.rotate(f.rot + sway * DEG * 0.3);
-    ctx.scale(f.kt, f.kt * (f.fy || 1));
-    ctx.translate(-f.gx, -f.gy);
-    for (const g of ['leafL', 'stem', 'leafR', 'inner', 'back', 'sideL', 'sideR', 'front'])
-      for (const p of sh.groups[g] || []) {
-        if (p.stroke) { ctx.strokeStyle = p.stroke; ctx.lineWidth = p.width; ctx.lineCap = 'round'; ctx.stroke(p.path); }
-        else { ctx.fillStyle = p.fill; ctx.fill(p.path); }
       }
-    ctx.restore();
+    }
+    drawBone = () => { ctx.drawImage(off, 0, 0); };
+  }
+  console.log(`[leg-bloom] v=${V} flowers=${flowers.length} petals=${petals.length}`);
+
+  // ── 画一朵花：生长（茎 → 叶 → 花苞 → 微开）· 脱落后只剩茎叶 · 回旋开始后消散 ──
+  function drawTulip(c, f, t) {
+    const e = t - f.tg;
+    if (e <= 0) return;
+    const oNow = Math.round(lerp(0, f.o, ss(clamp((e - 0.55) / 0.45))) * 20) / 20;
+    const sh = shape(oNow, f.bend, f.stem, f.tone), L = f.L;
+    const headA = 1 - ss(clamp((t - f.td) / 0.15));
+    const gv = ss(clamp((t - f.tv) / 0.9)), greenA = 1 - gv;
+    if (greenA <= 0.004 && headA <= 0.004) return;
+    const ed = t - f.td, kick = ed > 0 && ed < 3 ? 7 * Math.exp(-ed * 3) * Math.sin(ed * 9) : 0;
+    const sway = 1.2 * Math.sin(t * 1.4 + f.ph) * clamp(e - 0.9) + kick;
+    const drift = 9 * f.kt * gv;
+    c.save();
+    c.translate(f.sx + f.nx * drift, f.sy + f.ny * drift);
+    c.rotate(f.rot + sway * DEG);
+    c.scale(f.kt * (1 - 0.25 * gv), f.kt * f.fy * (1 - 0.55 * gv));
+    c.translate(-f.gx, -f.gy);
+    const fill = (g, a = 1) => {
+      for (const p of sh.groups[g] || []) {
+        if (p.stroke) { c.globalAlpha = a * (p.opacity ?? 1); c.strokeStyle = p.stroke; c.lineWidth = p.width; c.lineCap = 'round'; c.stroke(p.path); }
+        else { c.globalAlpha = a; c.fillStyle = p.fill; c.fill(p.path); }
+      }
+    };
+    const scaled = (g, k2, ox, oy) => { if (k2 <= 0.01) return; c.save(); c.translate(ox, oy); c.scale(k2, k2); c.translate(-ox, -oy); fill(g, greenA); c.restore(); };
+    const stemK = ss(clamp(e / 0.42));
+    scaled('leafL', backOut(clamp((e - 0.2) / 0.36)), ...sh.leafL);
+    c.save(); c.beginPath(); c.rect(-12, L * (1 - stemK) - 0.2, 24, L * stemK + 1); c.clip(); fill('stem', greenA); c.restore();
+    scaled('leafR', backOut(clamp((e - 0.3) / 0.36)), ...sh.leafR);
+    const headK = backOut(clamp((e - 0.36) / 0.36));
+    if (headK > 0.01 && headA > 0.004) {
+      c.save(); c.translate(0, L * (1 - stemK)); c.scale(headK, headK);
+      for (const g of ['inner', 'back', 'sideL', 'sideR', 'front']) fill(g, headA);
+      c.restore();
+    }
+    c.restore(); c.globalAlpha = 1;
+  }
+
+  // ── 一片花瓣：先顺着法线飞出，再汇入绕胸廓的回旋 ──
+  function petalState(p, t) {
+    const e = t - p.td; if (e <= 0) return null;
+    const f = p.f, ca = Math.cos(p.spread), sa = Math.sin(p.spread);
+    const dx = f.nx * ca - f.ny * sa, dy = f.nx * sa + f.ny * ca;
+    const go = 1 - Math.exp(-e * 1.8);
+    const fx = p.sx + dx * p.v * go, fy = p.sy + dy * p.v * go - 6 * e * e;
+    const grow = 1 + 0.12 * ss(clamp((t - ACTS.飞舞) / 4));
+    const th = p.ang0 + p.w * e, R = p.rf * half * grow;
+    let ox = R * Math.cos(th), oy = R * CONFIG.orbitFlat * Math.sin(th) + p.lay * Math.cos(e * p.layF + p.ph);
+    const cr = Math.cos(p.roll), sr = Math.sin(p.roll);
+    [ox, oy] = [ox * cr - oy * sr, ox * sr + oy * cr];
+    const kb = ss(clamp(e / 1.7));
+    const x = lerp(fx, C[0] + ox, kb), y = lerp(fy, C[1] + oy, kb);
+    const depth = Math.sin(th);
+    const front = kb < 0.5 ? !f.back : depth > 0;
+    const alpha = p.a * ss(clamp(e / (p.leaf ? 0.4 : 0.12))) * lerp(1, 0.55 + 0.45 * (depth + 1) / 2, kb) * (p.leaf ? 0.85 : 1);
+    const tang = Math.atan2(R * CONFIG.orbitFlat * Math.cos(th), -R * Math.sin(th)) + p.roll + Math.PI / 2;
+    const ang = lerp(p.spin * e + p.ph, tang + p.wob + 0.4 * Math.sin(e * 2 + p.ph), kb);
+    return { x, y, front, alpha, size: p.len * lerp(1, CONFIG.petalGrow * (0.75 + 0.25 * (depth + 1) / 2), kb), ang, flip: Math.cos(e * p.flipF + p.ph) };
+  }
+
+  const off2 = document.createElement('canvas');
+  off2.width = W; off2.height = H;
+  const octx2 = off2.getContext('2d');
+
+  function petalsLayer(t, front) {
+    for (const p of petals) {
+      const s = petalState(p, t); if (!s || s.front !== front) continue;
+      drawPetal(ctx, s.x, s.y, s.size, s.ang, s.flip, p.tones, s.alpha);
+    }
   }
 
   function render(t) {
@@ -236,16 +366,19 @@ export async function createScene(canvas) {
     ctx.fillStyle = P.white; ctx.fillRect(0, 0, W, H);
     drawIsoGrid(ctx, iso, u, { extent: 84, color: P.grid });
 
-    if (V !== '2d') {
-      // 背面（depth 小于骨轴的花）先画，再画骨，再画正面的花
-      for (const f of flowers) if (f.depth < f.axisDepth) drawTulip(f, t);
-      drawBone();
-      for (const f of flowers) if (f.depth >= f.axisDepth) drawTulip(f, t);
-    } else {
-      drawBone();
-      for (const f of flowers) drawTulip(f, t);
-    }
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+    // 背面的花瓣 / 背面的花 → 骨 → 正面的花 / 正面的花瓣
+    petalsLayer(t, false);
+
+    octx2.setTransform(1, 0, 0, 1, 0, 0); octx2.clearRect(0, 0, W, H);
+    let hasBack = false;
+    for (const f of flowers) if (f.back && t > f.tg) { drawTulip(octx2, f, t); hasBack = true; }
+    if (hasBack) { ctx.globalAlpha = CONFIG.backAlpha; ctx.drawImage(off2, 0, 0); ctx.globalAlpha = 1; }
+
+    drawBone();
+
+    for (const f of flowers) if (!f.back) drawTulip(ctx, f, t);
+    petalsLayer(t, true);
+    ctx.globalAlpha = 1;
   }
   return { render };
 }

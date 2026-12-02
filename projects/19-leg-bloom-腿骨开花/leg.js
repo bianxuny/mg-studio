@@ -129,11 +129,11 @@ export function sampleSkeleton({ minD = 2.6, seed = 7, footDensity = 0.55, parts
 // 所以面片之间不出现内部边，只在骨与骨的重叠处留一条线。
 // 体坐标：u 横向（+ = 画面右）、v 前方（+ = 朝向镜头）、y 向上。
 // ════════════════════════════════════════════════════════════════════
-const PHI = 60 * Math.PI / 180;                      // 身体朝向（避开正对角，前后不重叠）
+const PHI = 62 * Math.PI / 180;                      // 身体朝向：胸口朝镜头偏左，胸骨在前、脊柱在后分开
 const SC = 1.22;                                     // 整体尺度（与腿骨的存在感对齐）
 const F_DIR = [Math.cos(PHI), Math.sin(PHI)];        // 前 → 世界 (X,Z)
 const L_DIR = [Math.sin(PHI), -Math.cos(PHI)];       // u → 世界 (X,Z)
-const P3 = (u, y, v) => [F_DIR[0] * v * SC + L_DIR[0] * u * SC, y * SC - 8.6, F_DIR[1] * v * SC + L_DIR[1] * u * SC];
+const P3 = (u, y, v) => [F_DIR[0] * v * SC + L_DIR[0] * u * SC, y * SC, F_DIR[1] * v * SC + L_DIR[1] * u * SC];
 const n3 = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
 const CS6 = [[1, 0], [0.55, 1], [-0.55, 1], [-1, 0], [-0.55, -1], [0.55, -1]];   // 六边形截面
@@ -208,7 +208,7 @@ export function ribMesh() {
 
   // ── 胸骨：一块竖板，上宽（柄）中直（体）下尖（剑突）──
   {
-    const LV = [[50.8, 2.35], [48.6, 2.8], [45.5, 2.62], [42, 2.45], [37, 2.34], [32, 2.24], [28.6, 2.05], [27.0, 1.25], [25.8, 0.45]];
+    const LV = [[44.0, 1.78], [42, 1.62], [38, 1.55], [34, 1.5], [30.5, 1.42], [28.4, 1.0], [27.2, 0.35]];
     const vB = BF - 0.05, vF = BF + 0.52, tris = [];
     const quad = (A, B, C, D) => tris.push([A, B, C], [A, C, D]);
     const ring = (y, w) => [P3(w, y, vF), P3(-w, y, vF), P3(-w, y, vB), P3(w, y, vB)];
@@ -223,20 +223,26 @@ export function ribMesh() {
     groups.push({ name: 'sternum', tris });
   }
 
-  // ── 脊柱：12 块椎体 + 棘突，连成一列 ──
+  // ── 脊柱：11 块椎体 + 棘突，连成一列（细，藏在肋骨后面）──
   {
     const tris = [];
-    for (let i = 0; i < RIBS; i++) {
-      const t = i / (RIBS - 1), Bb = Bof(t), y = yTop(t) + 0.5;
+    for (let i = 1; i < RIBS; i++) {
+      const t = i / (RIBS - 1), Bb = Bof(t), y = yTop(t) - 0.5;
       // 椎体：前后薄、左右宽的一段方柱（横截面沿 lateral 展开）
-      tris.push(...sweep([P3(0, y, -Bb - 0.1), P3(0, y, -Bb - 1.9)], 1.3, 1.7, CS4, axSide));
+      tris.push(...sweep([P3(0, y, -Bb - 0.1), P3(0, y, -Bb - 1.9)], 1.05, 1.5, CS4, axSide));
       // 棘突：向后下方伸出，逐渐收细
       tris.push(...sweep([
-        P3(0, y - 0.2, -Bb - 1.8), P3(0, y - 1.6, -Bb - 3.4), P3(0, y - 2.4, -Bb - 4.0),
-      ], k => [0.7, 0.44, 0.22][k], k => [0.8, 0.5, 0.25][k], CS4, axSide));
+        P3(0, y - 0.2, -Bb - 1.8), P3(0, y - 1.5, -Bb - 3.2), P3(0, y - 2.2, -Bb - 3.8),
+      ], k => [0.58, 0.36, 0.18][k], k => [0.66, 0.42, 0.2][k], CS4, axSide));
     }
     groups.push({ name: 'spine', tris });
   }
+
+  // 落到地面：把整体下移，使最低点站在网格平面（y ≈ 0.8）上
+  let minY = Infinity;
+  for (const g of groups) for (const tri of g.tris) for (const q of tri) if (q[1] < minY) minY = q[1];
+  const dy = 0.8 - minY;
+  for (const g of groups) for (const tri of g.tris) for (const q of tri) q[1] += dy;
 
   return groups;
 }
