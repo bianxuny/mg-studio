@@ -43,8 +43,8 @@ export function reedClump(v, toneSel = 0) {
     const w = 0.40 + r() * 0.22;
 
     // 秆：一条二次曲线，朝同一侧弯
-    const tx = bx + DIR * H * (0.10 + r() * 0.14);
-    const cx = bx + DIR * H * (0.18 + r() * 0.12);
+    const tx = bx + DIR * H * (0.18 + r() * 0.18);
+    const cx = bx + DIR * H * (0.40 + r() * 0.20);
     const ty = -h;
     add(`M${bx} 0Q${cx} ${-h * 0.55} ${tx} ${ty}`, STEM[i % 2], w);
 
@@ -65,7 +65,7 @@ export function reedClump(v, toneSel = 0) {
     const tipx = tx + bend * PL * 0.45, tipy = ty - PL;
     add(`M${tx} ${ty}Q${tx + bend * PL * 0.20} ${ty - PL * 0.55} ${tipx} ${tipy}`, SPINE, w * 0.8);
 
-    const side = DIR;
+    const side = -DIR;   // 羽枝朝秆的背面一侧
     const NB = 40;
     for (let k = 0; k < NB; k++) {
       const t = 0.03 + 0.95 * (k / (NB - 1));
