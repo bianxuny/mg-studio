@@ -52,6 +52,17 @@ export async function createScene(canvas, S, F) {
   const ring = [0, 1, 2].map(b => ({ far: clumps.filter(f => f.band === b && f.X + f.Z < 0), near: clumps.filter(f => f.band === b && f.X + f.Z >= 0) }));
   console.log('[reed] inner', inner.length, 'ring', clumps.length - inner.length);
 
+  // Depth: things near the camera are solid, things far back go faint.
+  // X+Z is depth on the iso plane (larger = closer), so alpha rides on it.
+  {
+    let d0 = Infinity, d1 = -Infinity;
+    for (const f of clumps) { const d = f.X + f.Z; if (d < d0) d0 = d; if (d > d1) d1 = d; }
+    for (const f of clumps) {
+      const t = (f.X + f.Z - d0) / (d1 - d0 || 1);
+      f.da = f.band >= 0 ? 1 : 0.52 + 0.48 * (t * t * (3 - 2 * t));
+    }
+  }
+
   // -- wind: two fronts sweeping left to right; arrival spread linearly by screen x --
   const xs = clumps.map(f => iso(f.X, 0, f.Z)[0]), xMin = Math.min(...xs), xMax = Math.max(...xs), wr = rng(57);
   clumps.forEach((f, i) => {
@@ -83,7 +94,7 @@ export async function createScene(canvas, S, F) {
     );
 
     const sway = idle + gust;
-    c.save(); c.translate(x, y); c.rotate(sway * DEG); c.scale(k, k);
+    c.save(); c.globalAlpha = fl.da; c.translate(x, y); c.rotate(sway * DEG); c.scale(k, k);
     c.lineCap = 'round';
     for (const b of sh.batches) { c.strokeStyle = b.stroke; c.lineWidth = b.width; c.stroke(b.path); }
     c.restore();
@@ -128,17 +139,40 @@ export async function createScene(canvas, S, F) {
   function tint() {
     fctx.save();
     fctx.globalCompositeOperation = 'source-atop';
-    const wash = fctx.createRadialGradient(W * 0.24, H * 0.42, W * 0.05, W * 0.24, H * 0.42, W * 0.78);
-    wash.addColorStop(0, 'rgba(255,196,104,0.40)');
-    wash.addColorStop(0.45, 'rgba(255,208,132,0.18)');
-    wash.addColorStop(1, 'rgba(255,214,140,0)');
+    // a diagonal wash along the light: saturated amber up-left, nothing at the far corner
+    const wash = fctx.createLinearGradient(W * 0.16, H * 0.34, W * 0.88, H * 0.94);
+    wash.addColorStop(0, 'rgba(255,166,46,0.26)');
+    wash.addColorStop(0.45, 'rgba(255,190,96,0.10)');
+    wash.addColorStop(1, 'rgba(255,206,128,0.01)');
     fctx.fillStyle = wash; fctx.fillRect(0, 0, W, H);
+    // thicker air the further back you look
+    const haze = fctx.createLinearGradient(0, H * 0.34, 0, H * 0.82);
+    haze.addColorStop(0, 'rgba(255,226,172,0.20)');
+    haze.addColorStop(0.5, 'rgba(255,218,160,0.06)');
+    haze.addColorStop(1, 'rgba(255,214,140,0)');
+    fctx.fillStyle = haze; fctx.fillRect(0, 0, W, H);
     const occl = fctx.createLinearGradient(0, H * 0.50, 0, H * 0.84);
     occl.addColorStop(0, 'rgba(122,84,28,0)');
     occl.addColorStop(0.55, 'rgba(122,84,28,0.10)');
     occl.addColorStop(1, 'rgba(122,84,28,0.22)');
     fctx.fillStyle = occl; fctx.fillRect(0, 0, W, H);
     fctx.restore();
+  }
+
+  // Rim light: the field shifted toward the light, with the field itself punched out,
+  // leaves only the upper-left edge of every stroke — the sun catching the fibres.
+  const rim = document.createElement('canvas'); rim.width = W; rim.height = H; const rctx = rim.getContext('2d');
+  function edgeLight() {
+    rctx.setTransform(1, 0, 0, 1, 0, 0);
+    rctx.globalCompositeOperation = 'source-over';
+    rctx.clearRect(0, 0, W, H);
+    rctx.drawImage(field, -2.2, -2.2);
+    rctx.globalCompositeOperation = 'destination-out';
+    rctx.drawImage(field, 0, 0);
+    rctx.globalCompositeOperation = 'source-in';
+    rctx.fillStyle = 'rgba(255,240,198,0.95)';
+    rctx.fillRect(0, 0, W, H);
+    rctx.globalCompositeOperation = 'source-over';
   }
 
   // Backlight halo: a blurred, gold silhouette of the field, pushed toward the light.
@@ -150,7 +184,7 @@ export async function createScene(canvas, S, F) {
     gctx.drawImage(field, 0, 0, glow.width, glow.height);
     gctx.filter = 'none';
     gctx.globalCompositeOperation = 'source-in';
-    gctx.fillStyle = 'rgba(255,190,92,0.5)';
+    gctx.fillStyle = 'rgba(255,178,70,0.80)';
     gctx.fillRect(0, 0, glow.width, glow.height);
     gctx.globalCompositeOperation = 'source-over';
   }
@@ -162,7 +196,7 @@ export async function createScene(canvas, S, F) {
     ring.forEach((b, i) => band(b.far, G.outerAlpha[i], t));
     for (const fl of inner) reed(fl, t, fctx);
     ring.forEach((b, i) => band(b.near, G.outerAlpha[i], t));
-    tint(); halo();
+    tint(); halo(); edgeLight();
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -170,10 +204,13 @@ export async function createScene(canvas, S, F) {
     drawIsoGrid(ctx, iso, u, { extent: 84, color: P.grid });
     ctx.fillStyle = 'rgba(138,106,50,0.13)';
     ctx.fill(SHADOW);
-    ctx.globalAlpha = 0.6;
-    ctx.drawImage(glow, -5, -5, W, H);
+    ctx.globalAlpha = 0.9;
+    ctx.drawImage(glow, -7, -7, W, H);
     ctx.globalAlpha = 1;
     ctx.drawImage(field, 0, 0);
+    ctx.globalAlpha = 0.85;
+    ctx.drawImage(rim, 0, 0);
+    ctx.globalAlpha = 1;
   }
   return { render };
 }

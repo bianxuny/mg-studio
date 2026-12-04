@@ -11,7 +11,7 @@ const LEAF = ['#D2A106', '#B28600'];
 const SPINE = '#8E6A00';                       // yellow 60
 // 羽枝：主体是白。用「很浅的暖灰」当羽毛的厚度，纯白只做高光，
 // 只留一点 yellow 20 当秋色，不然整片会变成奶黄。
-const BARB = ['#FCF4D6', '#FCF4D6', '#FCF4D6', '#FCF4D6', '#FFFFFF', '#FFFFFF', '#F2EEE2', '#F2EEE2', '#F8E6A0'];
+const BARB = ['#FCF4D6', '#FCF4D6', '#FCF4D6', '#EFE6CC', '#EFE6CC', '#F2EEE2', '#F8E6A0'];
 
 const DIR = 1;                                  // 全部朝同一侧弯（+X = 屏幕右，顺风方向）
 
@@ -71,6 +71,9 @@ export function reedClump(v, toneSel = 0) {
     add(`M${tx} ${ty}Q${mcx} ${ty - PL * 0.5} ${tipx} ${tipy}`, SPINE, w * 0.8);
 
     const side = -DIR;   // 羽枝朝秆的背面一侧
+    // Some plumes come out almost pure white, the rest stay cream — random, so the
+    // field gains another layer of tone on top of the depth fade.
+    const wht = r();
     const NB = 40;
     for (let k = 0; k < NB; k++) {
       const t = 0.03 + 0.95 * (k / (NB - 1));
@@ -78,8 +81,9 @@ export function reedClump(v, toneSel = 0) {
       const bl = PL * (0.38 + r() * 0.42);      // 长短不一，与位置无关
       const ex = px + side * bl * (0.80 + r() * 0.30);
       const ey = py - bl * (0.02 + r() * 0.28);
+      const tone = r() < (wht > 0.58 ? 0.78 : 0.10) ? '#FFFFFF' : BARB[Math.floor(r() * BARB.length)];
       add(`M${px} ${py}Q${px + side * bl * 0.40} ${py - bl * 0.38} ${ex} ${ey}`,
-        BARB[Math.floor(r() * BARB.length)], w * (0.42 + r() * 0.16));
+        tone, w * (0.42 + r() * 0.16));
     }
   }
 
