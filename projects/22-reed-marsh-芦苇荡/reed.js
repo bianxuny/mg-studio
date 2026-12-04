@@ -5,10 +5,10 @@
 // 为了性能，同一丛里同色同粗细的笔画合并成一个 Path2D，一丛只要几次 stroke。
 // 用法与 core/elements/tulip.js 一致：局部坐标向上为 -y，ground 是根部落点。
 
-// IBM Carbon yellow：80 / 70 做秆叶，60 做穗轴；羽枝走中性/暖白
-const STEM = ['#684E00', '#8E6A00'];
-const LEAF = ['#684E00', '#8E6A00'];
-const SPINE = '#B28600';                       // yellow 60
+// IBM Carbon yellow：40/50 做秆叶（秋黄），60 做穗轴；羽枝走中性/暖白
+const STEM = ['#D2A106', '#B28600'];
+const LEAF = ['#D2A106', '#B28600'];
+const SPINE = '#8E6A00';                       // yellow 60
 // 羽枝：主体是白。用「很浅的暖灰」当羽毛的厚度，纯白只做高光，
 // 只留一点 yellow 20 当秋色，不然整片会变成奶黄。
 const BARB = ['#FCF4D6', '#FCF4D6', '#FCF4D6', '#FCF4D6', '#FFFFFF', '#FFFFFF', '#F2EEE2', '#F2EEE2', '#F8E6A0'];
