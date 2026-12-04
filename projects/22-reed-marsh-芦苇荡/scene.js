@@ -89,23 +89,91 @@ export async function createScene(canvas, S, F) {
     c.restore();
   }
 
+  // -- static ground shadows: one flattened ellipse per clump, stretched away from the light --
+  // The light sits low in the upper left, so every shadow runs to the lower right — on the
+  // isometric ground that is the world +X direction (screen right and down).
+  const SHADOW = new Path2D();
+  {
+    const N = 12;
+    for (const f of clumps) {
+      if (f.band >= 0) continue;            // only the inner field casts a shadow; the ring is backdrop
+      const sh = reedClump(f.v, f.toneSel);
+      const wh = sh.H * CONFIG.reedScale * f.s;
+      const L = wh * 0.95, Wd = wh * 0.45, cxs = f.X + L * 0.5;
+      for (let k = 0; k <= N; k++) {
+        const a = (k / N) * TAU;
+        const [sx, sy] = iso(cxs + (L / 2) * Math.cos(a), 0, f.Z + (Wd / 2) * Math.sin(a));
+        if (k) SHADOW.lineTo(sx, sy); else SHADOW.moveTo(sx, sy);
+      }
+      SHADOW.closePath();
+    }
+  }
+
+  const field = document.createElement('canvas'); field.width = W; field.height = H; const fctx = field.getContext('2d');
   const off = document.createElement('canvas'); off.width = W; off.height = H; const octx = off.getContext('2d');
+  const GLOW = 0.5;
+  const glow = document.createElement('canvas');
+  glow.width = Math.round(W * GLOW); glow.height = Math.round(H * GLOW);
+  const gctx = glow.getContext('2d');
+
   const band = (list, a, t) => {
     if (!list.length) return;
-    octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, W, H); octx.setTransform(ctx.getTransform());
+    octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, W, H);
     for (const fl of list) reed(fl, t, octx);
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = a; ctx.drawImage(off, 0, 0); ctx.restore();
+    fctx.save(); fctx.globalAlpha = a; fctx.drawImage(off, 0, 0); fctx.restore();
   };
 
+  // A soft gold gradient over the reeds, light from the upper left, plus a shade that
+  // pools at the bases. Both are clipped to the reeds by 'source-atop'.
+  function tint() {
+    fctx.save();
+    fctx.globalCompositeOperation = 'source-atop';
+    const wash = fctx.createRadialGradient(W * 0.24, H * 0.42, W * 0.05, W * 0.24, H * 0.42, W * 0.78);
+    wash.addColorStop(0, 'rgba(255,196,104,0.40)');
+    wash.addColorStop(0.45, 'rgba(255,208,132,0.18)');
+    wash.addColorStop(1, 'rgba(255,214,140,0)');
+    fctx.fillStyle = wash; fctx.fillRect(0, 0, W, H);
+    const occl = fctx.createLinearGradient(0, H * 0.50, 0, H * 0.84);
+    occl.addColorStop(0, 'rgba(122,84,28,0)');
+    occl.addColorStop(0.55, 'rgba(122,84,28,0.10)');
+    occl.addColorStop(1, 'rgba(122,84,28,0.22)');
+    fctx.fillStyle = occl; fctx.fillRect(0, 0, W, H);
+    fctx.restore();
+  }
+
+  // Backlight halo: a blurred, gold silhouette of the field, pushed toward the light.
+  function halo() {
+    gctx.setTransform(1, 0, 0, 1, 0, 0);
+    gctx.globalCompositeOperation = 'source-over';
+    gctx.clearRect(0, 0, glow.width, glow.height);
+    gctx.filter = 'blur(5px)';
+    gctx.drawImage(field, 0, 0, glow.width, glow.height);
+    gctx.filter = 'none';
+    gctx.globalCompositeOperation = 'source-in';
+    gctx.fillStyle = 'rgba(255,190,92,0.5)';
+    gctx.fillRect(0, 0, glow.width, glow.height);
+    gctx.globalCompositeOperation = 'source-over';
+  }
+
   function render(t) {
+    fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.globalCompositeOperation = 'source-over'; fctx.globalAlpha = 1;
+    fctx.clearRect(0, 0, W, H);
+    ring.forEach((b, i) => band(b.far, G.outerAlpha[i], t));
+    for (const fl of inner) reed(fl, t, fctx);
+    ring.forEach((b, i) => band(b.near, G.outerAlpha[i], t));
+    tint(); halo();
+
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     ctx.fillStyle = P.white; ctx.fillRect(0, 0, W, H);
     drawIsoGrid(ctx, iso, u, { extent: 84, color: P.grid });
-    ring.forEach((b, i) => band(b.far, G.outerAlpha[i], t));
-    for (const fl of inner) reed(fl, t, ctx);
-    ring.forEach((b, i) => band(b.near, G.outerAlpha[i], t));
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(138,106,50,0.13)';
+    ctx.fill(SHADOW);
+    ctx.globalAlpha = 0.6;
+    ctx.drawImage(glow, -5, -5, W, H);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(field, 0, 0);
   }
   return { render };
 }
