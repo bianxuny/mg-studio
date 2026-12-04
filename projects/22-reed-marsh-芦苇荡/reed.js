@@ -42,9 +42,10 @@ export function reedClump(v, toneSel = 0) {
     const bx = fi * H * 0.20 + (r() - 0.5) * H * 0.08;
     const w = 0.40 + r() * 0.22;
 
-    // 秆：一条二次曲线，朝同一侧弯
-    const tx = bx + DIR * H * (0.18 + r() * 0.18);
-    const cx = bx + DIR * H * (0.40 + r() * 0.20);
+    // 秆：基部几乎竖直，到上半段才逐渐倾出去 —— 控制点贴近根部中线，
+    // 于是横向单调增大，是一条「越往上越弯」的弧，不会在中段鼓出去再兜回来
+    const tx = bx + DIR * H * (0.22 + r() * 0.16);
+    const cx = bx + DIR * H * (0.05 + r() * 0.05);
     const ty = -h;
     add(`M${bx} 0Q${cx} ${-h * 0.55} ${tx} ${ty}`, STEM[i % 2], w);
 
@@ -59,18 +60,21 @@ export function reedClump(v, toneSel = 0) {
       add(`M${px} ${py}Q${px + dl * 0.42} ${py + dy * 0.30} ${px + dl} ${py + dy}`, LEAF[k % 2], w * 0.8);
     }
 
-    // 花穗（主体）：穗轴 + 只长在一侧的密集羽枝（也偏同一侧）
+    // 花穗（主体）：顺着秆梢的切线长出去、再往下垂 —— 秆和穗是同一条弧的两段
+    const tang = (tx - cx) / (h * 0.45);            // 秆梢的横向斜率（每下降 1 个单位走多远）
     const PL = h * (0.36 + r() * 0.16);
-    const bend = DIR * (0.15 + r() * 0.55);
-    const tipx = tx + bend * PL * 0.45, tipy = ty - PL;
-    add(`M${tx} ${ty}Q${tx + bend * PL * 0.20} ${ty - PL * 0.55} ${tipx} ${tipy}`, SPINE, w * 0.8);
+    const sco = 0.75 + r() * 0.60;                  // 穗比秆再垂一点
+    const tipx = tx + tang * PL * sco, tipy = ty - PL;
+    const mcx = tx + tang * PL * 0.5 * sco;
+    const qx = t => (1 - t) * (1 - t) * tx + 2 * (1 - t) * t * mcx + t * t * tipx;
+    const qy = t => (1 - t) * (1 - t) * ty + 2 * (1 - t) * t * (ty - PL * 0.5) + t * t * tipy;
+    add(`M${tx} ${ty}Q${mcx} ${ty - PL * 0.5} ${tipx} ${tipy}`, SPINE, w * 0.8);
 
     const side = -DIR;   // 羽枝朝秆的背面一侧
     const NB = 40;
     for (let k = 0; k < NB; k++) {
       const t = 0.03 + 0.95 * (k / (NB - 1));
-      const px = tx + (tipx - tx) * t + bend * Math.sin(t * Math.PI) * PL * 0.10;
-      const py = ty - PL * t;
+      const px = qx(t), py = qy(t);
       const bl = PL * (0.38 + r() * 0.42);      // 长短不一，与位置无关
       const ex = px + side * bl * (0.80 + r() * 0.30);
       const ey = py - bl * (0.02 + r() * 0.28);
