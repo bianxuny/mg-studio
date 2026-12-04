@@ -76,7 +76,10 @@ export async function createScene(canvas, S, F) {
   // one front: bend, spring back, settle
   const front = (ew, lean, wk) => ew > 0 ? lean * wk * Math.exp(-ew * WIND.damp) * Math.sin(ew * WIND.spring) : 0;
 
-  function reed(fl, t, c) {
+  // `white` splits the draw: undefined = everything, true = white barbs only,
+  // false = everything except white barbs (those get painted after the warm tint,
+  // otherwise the sunset wash turns them cream).
+  function reed(fl, t, c, white) {
     const sh = reedClump(fl.v, fl.toneSel);
     const [x, y] = iso(fl.X, 0, fl.Z), k = CONFIG.reedScale * u * fl.s;
 
@@ -96,7 +99,10 @@ export async function createScene(canvas, S, F) {
     const sway = idle + gust;
     c.save(); c.globalAlpha = fl.da; c.translate(x, y); c.rotate(sway * DEG); c.scale(k, k);
     c.lineCap = 'round';
-    for (const b of sh.batches) { c.strokeStyle = b.stroke; c.lineWidth = b.width; c.stroke(b.path); }
+    for (const b of sh.batches) {
+      if (white !== undefined && (b.stroke === '#FFFFFF') !== white) continue;
+      c.strokeStyle = b.stroke; c.lineWidth = b.width; c.stroke(b.path);
+    }
     c.restore();
   }
 
@@ -121,6 +127,7 @@ export async function createScene(canvas, S, F) {
   }
 
   const field = document.createElement('canvas'); field.width = W; field.height = H; const fctx = field.getContext('2d');
+  const whiteCv = document.createElement('canvas'); whiteCv.width = W; whiteCv.height = H; const wctx = whiteCv.getContext('2d');
   const off = document.createElement('canvas'); off.width = W; off.height = H; const octx = off.getContext('2d');
   const GLOW = 0.5;
   const glow = document.createElement('canvas');
@@ -130,8 +137,11 @@ export async function createScene(canvas, S, F) {
   const band = (list, a, t) => {
     if (!list.length) return;
     octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, W, H);
-    for (const fl of list) reed(fl, t, octx);
+    for (const fl of list) reed(fl, t, octx, false);
     fctx.save(); fctx.globalAlpha = a; fctx.drawImage(off, 0, 0); fctx.restore();
+    octx.clearRect(0, 0, W, H);
+    for (const fl of list) reed(fl, t, octx, true);
+    wctx.save(); wctx.globalAlpha = a; wctx.drawImage(off, 0, 0); wctx.restore();
   };
 
   // A soft gold gradient over the reeds, light from the upper left, plus a shade that
@@ -193,8 +203,9 @@ export async function createScene(canvas, S, F) {
     fctx.setTransform(1, 0, 0, 1, 0, 0);
     fctx.globalCompositeOperation = 'source-over'; fctx.globalAlpha = 1;
     fctx.clearRect(0, 0, W, H);
+    wctx.clearRect(0, 0, W, H);
     ring.forEach((b, i) => band(b.far, G.outerAlpha[i], t));
-    for (const fl of inner) reed(fl, t, fctx);
+    for (const fl of inner) { reed(fl, t, fctx, false); reed(fl, t, wctx, true); }
     ring.forEach((b, i) => band(b.near, G.outerAlpha[i], t));
     tint(); halo(); edgeLight();
 
@@ -211,6 +222,7 @@ export async function createScene(canvas, S, F) {
     ctx.globalAlpha = 0.85;
     ctx.drawImage(rim, 0, 0);
     ctx.globalAlpha = 1;
+    ctx.drawImage(whiteCv, 0, 0);
   }
   return { render };
 }
