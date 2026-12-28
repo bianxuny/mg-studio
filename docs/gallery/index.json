@@ -1,0 +1,360 @@
+[
+  {
+    "slug": "01-digital",
+    "name": "01-digital-sea-坠入数字海",
+    "title": "坠入数字海",
+    "duration": 15,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "02-tulip",
+    "name": "02-tulip-garden-郁金香花园",
+    "title": "郁金香花园",
+    "duration": 8,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "03-petal",
+    "name": "03-petal-molecule-花瓣成分子",
+    "title": "花瓣成分子",
+    "duration": 8.6,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "04-eye",
+    "name": "04-eye-flowers-乱花渐欲迷人眼",
+    "title": "乱花渐欲迷人眼",
+    "duration": 8,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "05-drug",
+    "name": "05-drug-pipeline-药物发现到成药",
+    "title": "药物发现到成药",
+    "duration": 8,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "06-pill",
+    "name": "06-pill-bloom-药丸开花",
+    "title": "药丸开花",
+    "duration": 10,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "07-twin",
+    "name": "07-twin-butterflies-双蝶落药丸",
+    "title": "双蝶落药丸",
+    "duration": 10.6,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "08-rush",
+    "name": "08-rush-butterfly-蝴蝶飞升",
+    "title": "蝴蝶飞升",
+    "duration": 9.6,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "09-glass",
+    "name": "09-glass-dome-蝶破穹顶",
+    "title": "蝶破穹顶",
+    "duration": 8.6,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "10-prism",
+    "name": "10-prism-butterflies-棱镜彩蝶",
+    "title": "棱镜彩蝶",
+    "duration": 7.4,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "11-moire",
+    "name": "11-moire-ripple-蝶漾",
+    "title": "蝶漾",
+    "duration": 7,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "12-butterfly",
+    "name": "12-butterfly-duet-共舞",
+    "title": "共舞",
+    "duration": 8,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "13-butterfly",
+    "name": "13-butterfly-shadow-蝶影",
+    "title": "蝶影",
+    "duration": 8,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "14-braid",
+    "name": "14-braid-flow-织流",
+    "title": "织流",
+    "duration": 10,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "15-chain",
+    "name": "15-chain-flow-锁链",
+    "title": "锁链",
+    "duration": 10,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "16-watch",
+    "name": "16-watch-dial-花园表盘",
+    "title": "16-watch-dial-花园表盘",
+    "duration": 0,
+    "format": "card",
+    "W": 0,
+    "H": 0
+  },
+  {
+    "slug": "17-peptide",
+    "name": "17-peptide-binary-二进制多肽",
+    "title": "二进制多肽",
+    "duration": 12.5,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "18-butterfly",
+    "name": "18-butterfly-garden-蝶舞花园",
+    "title": "蝶舞花园",
+    "duration": 11,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "19-bone",
+    "name": "19-bone-bloom-骨骼开花",
+    "title": "腿骨开花",
+    "duration": 9.6,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "20-vial",
+    "name": "20-vial-冻干瓶",
+    "title": "冻干瓶",
+    "duration": 6,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "21-grass",
+    "name": "21-grass-field-草地",
+    "title": "草地",
+    "duration": 8,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "22-reed",
+    "name": "22-reed-marsh-芦苇荡",
+    "title": "芦苇荡",
+    "duration": 12.6,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "23-phantom",
+    "name": "23-phantom-mask-歌剧魅影",
+    "title": "歌剧魅影",
+    "duration": 6,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "25-bone",
+    "name": "25-bone-bloom-branch-骨骼分支",
+    "title": "骨骼开花·分支",
+    "duration": 9.6,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "26-stingray",
+    "name": "26-stingray-遥测鳐",
+    "title": "遥测鳐",
+    "duration": 24,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "27-cancer",
+    "name": "27-cancer-bloom-癌症",
+    "title": "癌症",
+    "duration": 14,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "28-stingray",
+    "name": "28-stingray-loop-深海巡游",
+    "title": "深海巡游",
+    "duration": 16,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "29-lungs",
+    "name": "29-lungs-scan-肺扫描",
+    "title": "肺扫描",
+    "duration": 12,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "30-dive",
+    "name": "30-dive-card-深潜小卡",
+    "title": "深潜小卡",
+    "duration": 16,
+    "format": "poster",
+    "W": 1080,
+    "H": 1350
+  },
+  {
+    "slug": "31-stingray",
+    "name": "31-stingray-遥测鳐",
+    "title": "遥测鳐",
+    "duration": 24,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "32-stingray",
+    "name": "32-stingray-shark-深海巡游·鲨",
+    "title": "深海巡游·鲨",
+    "duration": 16,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "33-jelly",
+    "name": "33-jelly-bloom-水母浮游",
+    "title": "水母浮游",
+    "duration": 10.4,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "34-deep",
+    "name": "34-deep-sea-shrimp-深海虾",
+    "title": "深海虾",
+    "duration": 11,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "35-protein",
+    "name": "35-protein-hero-蛋白丝带",
+    "title": "蛋白丝带",
+    "duration": 10,
+    "format": "hero",
+    "W": 1064,
+    "H": 766
+  },
+  {
+    "slug": "36-diver",
+    "name": "36-diver-shark-与鲨共舞",
+    "title": "与鲨共舞",
+    "duration": 16,
+    "format": "card",
+    "W": 1080,
+    "H": 1244
+  },
+  {
+    "slug": "37-deep",
+    "name": "37-deep-sea-cards-深海巡游·小卡",
+    "title": "深海巡游·小卡",
+    "duration": 16,
+    "format": "wide",
+    "W": 1920,
+    "H": 1080
+  },
+  {
+    "slug": "38-mood",
+    "name": "38-mood-recognition-情绪遥测",
+    "title": "情绪遥测",
+    "duration": 15.8,
+    "format": "stage",
+    "W": 880,
+    "H": 520
+  },
+  {
+    "slug": "39-watch",
+    "name": "39-watch-beam-表盘光束",
+    "title": "表盘光束",
+    "duration": 24,
+    "format": "stage",
+    "W": 880,
+    "H": 520
+  },
+  {
+    "slug": "40-touchbar",
+    "name": "40-touchbar-beam-触控条光束",
+    "title": "触控条光束",
+    "duration": 24,
+    "format": "bar",
+    "W": 1920,
+    "H": 720
+  },
+  {
+    "slug": "41-sticks3",
+    "name": "41-sticks3-stingray-透明核心",
+    "duration": 8,
+    "W": 1080,
+    "H": 1244
+  }
+]

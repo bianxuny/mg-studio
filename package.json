@@ -9,7 +9,8 @@
     "new": "node tools/new-project.mjs",
     "frames": "node tools/keyframes.mjs",
     "export": "node tools/export-video.mjs",
-    "sheet": "node tools/contact-sheet.mjs"
+    "sheet": "node tools/contact-sheet.mjs",
+    "gallery": "node tools/gallery.mjs"
   },
   "dependencies": {
     "gsap": "3.13.0",
