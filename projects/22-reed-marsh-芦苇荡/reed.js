@@ -13,26 +13,38 @@ const SPINE = '#8E6A00';                       // yellow 60
 // 只留一点 yellow 20 当秋色，不然整片会变成奶黄。
 const BARB = ['#FCF4D6', '#FCF4D6', '#FCF4D6', '#EFE6CC', '#EFE6CC', '#F2EEE2', '#F8E6A0'];
 
+// 回春：同一套几何，换一套春绿 —— 秆叶走 Carbon green 40/50/60，穗轴压深一档。
+// 因为只是换色，绿色丛和金色丛共用一份几何，各画一遍、按进度交叉淡入就是「变绿」。
+const STEM_G = ['#24A148', '#198038'];
+const LEAF_G = ['#42BE65', '#24A148'];
+const SPINE_G = '#0E6027';
+const BARB_G = ['#A7F0BA', '#A7F0BA', '#74E792'];
+
 const DIR = 1;                                  // 全部朝同一侧弯（+X = 屏幕右，顺风方向）
 
 function lcg(seed) { let a = seed >>> 0; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
 
 const CACHE = new Map();
 
-export function reedClump(v, toneSel = 0) {
-  const key = `${v}|${toneSel}`;
+export function reedClump(v, toneSel = 0, spring = false) {
+  const key = `${v}|${toneSel}|${spring ? 'g' : 'a'}`;
   if (CACHE.has(key)) return CACHE.get(key);
+
+  const STEM = spring ? STEM_G : ['#D2A106', '#B28600'];
+  const LEAF = spring ? LEAF_G : ['#D2A106', '#B28600'];
+  const SP = spring ? SPINE_G : SPINE;
+  const BB = spring ? BARB_G : BARB;
 
   const r = lcg(4099 + v * 7919);
   const n = 2 + Math.floor(r() * 2);            // 2–3 根秆
   const H = 26 + r() * 10;                      // 丛高（局部单位）
 
   const batches = new Map();
-  const add = (d, stroke, width) => {
+  const add = (d, stroke, width, kind) => {
     const w = Math.round(width * 20) / 20;
-    const k2 = `${stroke}|${w}`;
+    const k2 = `${kind}|${stroke}|${w}`;
     let b = batches.get(k2);
-    if (!b) { b = { stroke, width: w, path: new Path2D() }; batches.set(k2, b); }
+    if (!b) { b = { stroke, width: w, kind, path: new Path2D() }; batches.set(k2, b); }
     b.path.addPath(new Path2D(d));
   };
 
@@ -47,7 +59,7 @@ export function reedClump(v, toneSel = 0) {
     const tx = bx + DIR * H * (0.22 + r() * 0.16);
     const cx = bx + DIR * H * (0.05 + r() * 0.05);
     const ty = -h;
-    add(`M${bx} 0Q${cx} ${-h * 0.55} ${tx} ${ty}`, STEM[i % 2], w);
+    add(`M${bx} 0Q${cx} ${-h * 0.55} ${tx} ${ty}`, STEM[i % 2], w, 'body');
 
     // 叶：秆的中上段斜挑出去一两片
     const nl = 1 + Math.floor(r() * 2);
@@ -57,7 +69,7 @@ export function reedClump(v, toneSel = 0) {
       const px = q, py = -h * t;
       const dl = (r() < 0.5 ? -1 : 1) * H * (0.18 + r() * 0.14);
       const dy = -H * (0.08 + r() * 0.10);
-      add(`M${px} ${py}Q${px + dl * 0.42} ${py + dy * 0.30} ${px + dl} ${py + dy}`, LEAF[k % 2], w * 0.8);
+      add(`M${px} ${py}Q${px + dl * 0.42} ${py + dy * 0.30} ${px + dl} ${py + dy}`, LEAF[k % 2], w * 0.8, 'body');
     }
 
     // 花穗（主体）：顺着秆梢的切线长出去、再往下垂 —— 秆和穗是同一条弧的两段
@@ -68,7 +80,7 @@ export function reedClump(v, toneSel = 0) {
     const mcx = tx + tang * PL * 0.5 * sco;
     const qx = t => (1 - t) * (1 - t) * tx + 2 * (1 - t) * t * mcx + t * t * tipx;
     const qy = t => (1 - t) * (1 - t) * ty + 2 * (1 - t) * t * (ty - PL * 0.5) + t * t * tipy;
-    add(`M${tx} ${ty}Q${mcx} ${ty - PL * 0.5} ${tipx} ${tipy}`, SPINE, w * 0.8);
+    add(`M${tx} ${ty}Q${mcx} ${ty - PL * 0.5} ${tipx} ${tipy}`, SP, w * 0.8, 'spine');
 
     const side = -DIR;   // 羽枝朝秆的背面一侧
     // Some plumes come out almost pure white, the rest stay cream — random, so the
@@ -81,16 +93,35 @@ export function reedClump(v, toneSel = 0) {
       const bl = PL * (0.38 + r() * 0.42);      // 长短不一，与位置无关
       const ex = px + side * bl * (0.80 + r() * 0.30);
       const ey = py - bl * (0.02 + r() * 0.28);
-      const tone = r() < (wht > 0.58 ? 0.78 : 0.10) ? '#FFFFFF' : BARB[Math.floor(r() * BARB.length)];
+      const tone = r() < (wht > 0.58 ? 0.78 : 0.10) ? '#FFFFFF' : BB[Math.floor(r() * BB.length)];
       add(`M${px} ${py}Q${px + side * bl * 0.40} ${py - bl * 0.38} ${ex} ${ey}`,
-        tone, w * (0.42 + r() * 0.16));
+        tone, w * (0.42 + r() * 0.16), tone === '#FFFFFF' ? 'white' : 'barb');
     }
   }
 
-  // 深色的秆/穗轴先画，白色的羽枝最后画
-  const order = x => (x === SPINE ? 1 : STEM.includes(x) || LEAF.includes(x) ? 0 : 2);
-  const list = [...batches.values()].sort((a, b) => order(a.stroke) - order(b.stroke));
+  // 秆叶最先，穗轴第二，普通羽枝第三，纯白羽枝最后（它要压在暖色之上）
+  const KIND = { body: 0, spine: 1, barb: 2, white: 3 };
+  const list = [...batches.values()].sort((a, b) => KIND[a.kind] - KIND[b.kind]);
   const out = { batches: list, ground: [0, 0], L: 0, H };
   CACHE.set(key, out);
   return out;
+}
+
+// 新芽：回春时从根部窜出来的几片嫩叶，局部坐标和丛一致（根在 0,0，向上为 -y）。
+// 只是一条细弧，没别的装饰 —— 它一出现，光秃的秆子下面就有了新东西。
+export function sprout(v, H) {
+  const key = `new|${v}`;
+  if (CACHE.has(key)) return CACHE.get(key);
+  const r = lcg(3167 + v * 5501);
+  const p = new Path2D();
+  const n = 2 + Math.floor(r() * 2);
+  for (let i = 0; i < n; i++) {
+    const h = H * (0.42 + r() * 0.38);
+    const dir = (i % 2 ? 1 : -1) * (0.30 + r() * 0.85);
+    const bx = (r() - 0.5) * H * 0.12;
+    p.moveTo(bx, 0);
+    p.quadraticCurveTo(bx + dir * h * 0.14, -h * 0.68, bx + dir * h * 0.42, -h);
+  }
+  CACHE.set(key, p);
+  return p;
 }

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8" />
+<title>深海巡游 · 纸杯样机</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #fff; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1440" height="1440"></canvas>
+<script>
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+
+// 8 张原帧，按深度等距（0050 → 1100 m，每 150 m 一档），全部来自 28 深海巡游 渲染结果，未做任何改动
+const FRAMES = [
+  { d: 50,   f: 'd2_497' },
+  { d: 200,  f: 'd4_201' },
+  { d: 350,  f: 'd5_758' },
+  { d: 500,  f: 'd7_316' },
+  { d: 650,  f: 'd8_874' },
+  { d: 800,  f: 'd10_431' },
+  { d: 950,  f: 'd11_989' },
+  { d: 1100, f: 'd13_583' },
+];
+const base = '/exports/28-stingray-loop-深海巡游/cup-src/';
+const load = name => new Promise((res, rej) => {
+  const im = new Image();
+  im.onload = () => res(im);
+  im.onerror = () => rej(new Error('load fail ' + name));
+  im.src = encodeURI(base + name + '.png');
+});
+
+// ─────────────────────────────────────────────
+// 纸杯：9oz 真实比例 顶 Ø80 / 底 Ø56 / 高 110 → 顶半宽 a，底半宽 0.70a，高 2.75a
+// 杯口椭圆短半轴 0.22a（约 13° 俯视）
+// 图像：按圆锥面做逐像素反解映射，中径处横纵 1:1 → 整张原图不变形、不裁切、无接缝
+// ─────────────────────────────────────────────
+const srcCache = new Map();
+function srcData(img) {
+  let d = srcCache.get(img);
+  if (!d) {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0);
+    d = x.getImageData(0, 0, c.width, c.height);
+    srcCache.set(img, d);
+  }
+  return d;
+}
+
+function drawCup(img, o) {
+  const { cx, cy, a } = o;
+  const a2 = a * 0.70;            // 底半宽
+  const h  = a * 2.75;            // 杯高
+  const b  = a * 0.22;            // 杯口椭圆短半轴
+  const b2 = a2 * 0.22;           // 杯底椭圆短半轴
+
+  // 地面投影
+  ctx.save();
+  ctx.filter = 'blur(26px)';
+  ctx.fillStyle = 'rgba(34,42,54,0.20)';
+  ctx.beginPath();
+  ctx.ellipse(cx + a * 0.10, cy + h + b2 * 0.55, a * 1.02, a * 0.20, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // 杯身路径（上口前弧 → 两侧 → 下底前弧）
+  const bodyPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(-a, 0);
+    ctx.lineTo(-a2, h);
+    ctx.ellipse(0, h, a2, b2, 0, Math.PI, 0, true);
+    ctx.lineTo(a, 0);
+    ctx.ellipse(0, 0, a, b, 0, 0, Math.PI, false);
+    ctx.closePath();
+  };
+
+  // ── 1. 圆锥面纹理：逐像素反解（离屏）
+  const src = srcData(img), iw = img.naturalWidth, ih = img.naturalHeight, sd = src.data;
+  const rRef = (a + a2) / 2;                 // 中径半径
+  const V0 = h + (b2 - b);                   // φ=0 处前侧母线长
+  const sPx = V0 / ih;                       // 中径处 1 源像素 = sPx 屏幕像素（横纵同比例）
+  const arcW = iw * sPx;                     // 原图在杯面上的弧长
+  const OX = Math.ceil(a) + 2, OY = Math.ceil(b) + 2;
+  const TW = Math.ceil(a * 2) + 4, TH = Math.ceil(h + b + b2) + 4;
+  const off = document.createElement('canvas');
+  off.width = TW; off.height = TH;
+  const octx = off.getContext('2d');
+  const oid = octx.createImageData(TW, TH);
+  const od = oid.data;
+
+  // 明暗：两侧压暗 + 左上柔和高光（与旧版渐变一致，改成逐像素好和纹理一起算）
+  const darkStops = [[0, 0.30], [0.09, 0.10], [0.28, 0], [0.74, 0], [0.92, 0.10], [1, 0.32]];
+  const hiStops = [[0.18, 0], [0.30, 0.16], [0.44, 0]];
+  const ramp = (stops, t) => {
+    t = (t + 1) / 2;
+    for (let i = 1; i < stops.length; i++) {
+      if (t <= stops[i][0]) {
+        const [t0, v0] = stops[i - 1], [t1, v1] = stops[i];
+        return v0 + (v1 - v0) * (t - t0) / (t1 - t0);
+      }
+    }
+    return stops[stops.length - 1][1];
+  };
+
+  for (let py = 0; py < TH; py++) {
+    const y = py - OY;
+    if (y < -b * 0 || y > h + b2) continue;
+    for (let px = 0; px < TW; px++) {
+      const x = px - OX;
+      const ax = Math.abs(x);
+      if (ax > a) continue;
+      // 上口前弧之上（杯口内壁区域）跳过
+      const rt = Math.sqrt(Math.max(0, 1 - (x / a) * (x / a)));
+      if (y < b * rt) continue;
+      const vmax = ax <= a2 ? 1 : Math.max(0, (a - ax) / (a - a2));
+      // 在 [0, vmax] 上二分：y_pred(v) = v·h + b(v)·sqrt(1 − (x/r(v))²) 单调递增
+      let lo = 0, hi = vmax;
+      for (let it = 0; it < 22; it++) {
+        const v = (lo + hi) / 2;
+        const r = a + (a2 - a) * v, bv = b + (b2 - b) * v;
+        const s = Math.min(1, ax / r);
+        const yp = v * h + bv * Math.sqrt(Math.max(0, 1 - s * s));
+        if (yp < y) lo = v; else hi = v;
+      }
+      const v = (lo + hi) / 2;
+      const r = a + (a2 - a) * v;
+      const sn = Math.max(-1, Math.min(1, x / r));
+      const phi = Math.asin(sn);
+      const arc = rRef * phi;
+      if (Math.abs(arc) > arcW / 2) continue;           // 原图之外：留白纸
+      const u = 0.5 + arc / arcW;
+      const fx = Math.max(0, Math.min(iw - 1, u * iw - 0.5));
+      const fy = Math.max(0, Math.min(ih - 1, v * ih - 0.5));
+      const x0 = Math.floor(fx), y0 = Math.floor(fy);
+      const x1 = Math.min(iw - 1, x0 + 1), y1 = Math.min(ih - 1, y0 + 1);
+      const tx = fx - x0, ty = fy - y0;
+      const i00 = (y0 * iw + x0) * 4, i10 = (y0 * iw + x1) * 4;
+      const i01 = (y1 * iw + x0) * 4, i11 = (y1 * iw + x1) * 4;
+      for (let c = 0; c < 3; c++) {
+        const top = sd[i00 + c] + (sd[i10 + c] - sd[i00 + c]) * tx;
+        const bot = sd[i01 + c] + (sd[i11 + c] - sd[i01 + c]) * tx;
+        let val = top + (bot - top) * ty;
+        val *= 1 - ramp(darkStops, sn);
+        const hi = ramp(hiStops, sn);
+        val = val * (1 - hi) + 255 * hi;
+        od[(py * TW + px) * 4 + c] = val;
+      }
+      od[(py * TW + px) * 4 + 3] = 255;
+    }
+  }
+  octx.putImageData(oid, 0, 0);
+
+  // ── 2. 贴到杯身（按杯身路径裁切）
+  ctx.save();
+  bodyPath();
+  ctx.clip();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(-a, -b, a * 2, h + b * 2);
+  ctx.drawImage(off, -OX, -OY);
+  ctx.restore();
+
+  // 杯口内壁
+  const ig = ctx.createLinearGradient(0, -b, 0, b);
+  ig.addColorStop(0, '#c6cad0');
+  ig.addColorStop(0.55, '#e6e8eb');
+  ig.addColorStop(1, '#fbfbfc');
+  ctx.beginPath();
+  ctx.ellipse(0, 0, a, b, 0, 0, Math.PI * 2);
+  ctx.fillStyle = ig;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#d9dbdf';
+  ctx.stroke();
+
+  // 内壁暗弧
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(0, 0, a, b, 0, 0, Math.PI * 2);
+  ctx.clip();
+  const sg = ctx.createLinearGradient(0, -b, 0, b * 0.2);
+  sg.addColorStop(0, 'rgba(70,80,95,0.28)');
+  sg.addColorStop(1, 'rgba(70,80,95,0)');
+  ctx.fillStyle = sg;
+  ctx.fillRect(-a, -b, a * 2, b * 1.4);
+  ctx.restore();
+
+  // 杯口卷边
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#eceef0';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, a - 1.5, b - 1.5, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+window.__render = async () => {
+  const imgs = [];
+  for (const fr of FRAMES) imgs.push(await load(fr.f));
+
+  // 背景：浅灰棚拍
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#e9ebee');
+  bg.addColorStop(0.55, '#f4f5f6');
+  bg.addColorStop(1, '#fbfbfb');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+  const lg = ctx.createRadialGradient(W * 0.4, -180, 40, W * 0.4, -180, 1700);
+  lg.addColorStop(0, 'rgba(255,255,255,0.7)');
+  lg.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = lg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 页眉
+  ctx.fillStyle = '#2c3138';
+  ctx.font = '600 34px "PingFang SC", "Helvetica Neue", sans-serif';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText('深海巡游 · 深度序列', 96, 92);
+  ctx.fillStyle = '#7b838e';
+  ctx.font = '500 18px "SF Mono", Menlo, monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText('DEEP-SEA CRUISE LOOP  /  0050 → 1100 m  /  STEP 150 m', W - 96, 90);
+  ctx.textAlign = 'left';
+  ctx.strokeStyle = '#d5d8dd';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(96, 116);
+  ctx.lineTo(W - 96, 116);
+  ctx.stroke();
+
+  // 2 行 × 4 列规则网格：同尺寸、同高度、无旋转；从左到右、从上到下 由浅到深
+  const A = 132, RIM = [214, 804], COLS = [180, 540, 900, 1260];
+  imgs.forEach((img, i) => {
+    const col = i % 4, row = Math.floor(i / 4);
+    const cx = COLS[col], cy = RIM[row];
+    drawCup(img, { cx, cy, a: A });
+    ctx.fillStyle = '#454c55';
+    ctx.font = '600 22px "SF Mono", Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(FRAMES[i].d).padStart(4, '0') + ' m', cx, cy + A * 2.75 + A * 0.25 + 52);
+    ctx.fillStyle = '#9aa1ab';
+    ctx.font = '500 14px "SF Mono", Menlo, monospace';
+    ctx.fillText('FRAME ' + String(i + 1).padStart(2, '0'), cx, cy + A * 2.75 + A * 0.25 + 78);
+  });
+  ctx.textAlign = 'left';
+
+  // 页脚
+  ctx.fillStyle = '#9aa1ab';
+  ctx.font = '500 15px "SF Mono", Menlo, monospace';
+  ctx.fillText('8 FRAMES  ·  9 OZ CUP  Ø80 / Ø56 / H110  ·  WRAP @ MID-RADIUS 1:1', 96, H - 52);
+
+  window.__done = true;
+};
+window.__render();
+</script>
+</body>
+</html>

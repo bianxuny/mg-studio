@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>深潜小卡 · 四方案静态确认</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=block" rel="stylesheet" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #E9EDF3; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 28px 16px 48px; }
+    .item { max-width: 1080px; margin: 0 auto 40px; }
+    .item h2 { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .item p { font-size: 13px; color: #697077; margin-bottom: 12px; line-height: 1.5; }
+    canvas { width: 100%; height: auto; display: block; border-radius: 6px; box-shadow: 0 1px 10px rgba(20, 30, 50, .18); }
+  </style>
+</head>
+<body>
+  <div class="item">
+    <h2>方案 1｜深海 UI 标本板</h2>
+    <p>3×3 细线格子，每格一个微组件；一条点阵鳐鱼当光标游过板面，靠近哪个格子，那个组件就亮一次，离开后磷光衰减。</p>
+    <canvas id="s1" width="1080" height="1350"></canvas>
+  </div>
+  <div class="item">
+    <h2>方案 2｜组件即深海生物</h2>
+    <p>控件本身就是生物：水母是滑块、灯笼鱼是开关、小飞象章鱼是按钮、管虫是进度条、玻璃海绵是复选框、吸盘鱼是单选。</p>
+    <canvas id="s2" width="1080" height="1350"></canvas>
+  </div>
+  <div class="item">
+    <h2>方案 3｜一次下潜的全部反应</h2>
+    <p>一个完整仪表盘，所有微组件联动同一次下潜：深度滚轮、深度曲线上的鳐鱼游标、压力胶囊、液位滑块、回声开关、气泡旋钮、潮汐滑轨、海雪等待。</p>
+    <canvas id="s3" width="1080" height="1350"></canvas>
+  </div>
+  <div class="item">
+    <h2>方案 4｜浮游读数</h2>
+    <p>几乎没有面板，只有几枚极小的活体读数漂在深海里，靠留白和微动效撑气质。</p>
+    <canvas id="s4" width="1080" height="1350"></canvas>
+  </div>
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>

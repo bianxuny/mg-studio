@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>癌症 · 静态时序图</title>
+<style>
+  :root {
+    --blue: #0F62FE; --light: #4589FF; --pale: #A6C8FF;
+    --green: #00E47C; --deep: #0043CE; --red: #DA1E28;
+    --grey: #C1C7CD; --ink: #343A3F; --line: #E4E8EE;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px 36px 56px;
+    background: #fff; color: var(--ink);
+    font: 13px/1.6 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+  }
+  h1 { font-size: 17px; font-weight: 600; margin: 0 0 4px; letter-spacing: .02em; }
+  .sub { color: #6b7280; font-size: 12px; margin-bottom: 26px; }
+
+  /* ── 时间条 ── */
+  .strip { display: flex; height: 46px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+  .band { position: relative; display: flex; align-items: center; justify-content: center;
+          font-size: 11px; color: #fff; letter-spacing: .04em; border-right: 1px solid #fff; }
+  .band:last-child { border-right: 0; }
+  .band span { white-space: nowrap; }
+  .band.dark { color: var(--ink); }
+  .ticks { position: relative; height: 20px; margin-top: 2px; }
+  .ticks i { position: absolute; top: 0; width: 1px; height: 4px; background: var(--grey); }
+  .ticks b { position: absolute; top: 6px; transform: translateX(-50%); font-size: 10px; color: #9aa2ad; font-weight: 400; }
+
+  /* ── 卡片 ── */
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 30px; }
+  .card { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; }
+  .card canvas { display: block; width: 100%; height: auto; background: #fff; }
+  .meta { padding: 9px 11px 11px; border-top: 1px solid var(--line); }
+  .meta .n { font-size: 12px; font-weight: 600; }
+  .meta .t { font-size: 10px; color: #9aa2ad; font-variant-numeric: tabular-nums; margin-left: 6px; }
+  .meta .d { font-size: 11px; color: #6b7280; margin-top: 3px; line-height: 1.5; }
+
+  .notes { margin-top: 30px; font-size: 12px; color: #6b7280; }
+  .notes li { margin-bottom: 4px; }
+  .key { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+
+<h1>癌症 · 静态时序图</h1>
+<div class="sub">14s · card 165×190 · 固定等距机位 · 白底无文字 · 只示意节奏与构图，不是最终画面</div>
+
+<div class="strip" id="strip"></div>
+<div class="ticks" id="ticks"></div>
+
+<div class="cards" id="cards"></div>
+
+<ul class="notes">
+  <li><span class="key" style="background:#00E47C"></span>绿 = 正常的细胞/花
+      <span class="key" style="background:#4589FF"></span>蓝 = 组织
+      <span class="key" style="background:#DA1E28"></span>红 = 失控的那一支</li>
+  <li>唯一被抽掉的规则是「停」：其余生长语言和 19 / 25 完全一致。</li>
+  <li>转场（第 5 格）是全片支点：微观的簇 → 宏观的脑，靠细胞逐个就位完成，不切镜头。</li>
+</ul>
+
+<script>
+const COL = {
+  blue: '#0F62FE', light: '#4589FF', pale: '#A6C8FF',
+  green: '#00E47C', greenDim: '#00B260', deep: '#0043CE',
+  red: '#DA1E28', redDim: '#A2191F',
+  grey: '#C1C7CD', ink: '#343A3F', tissue: '#EDF5FF',
+};
+
+const ACTS = [
+  { n: '静',     t0: 0.0,  t1: 0.3,  col: '#F2F4F8', dark: true,  d: '空网格，等第一颗细胞落下' },
+  { n: '落种',   t0: 0.3,  t1: 2.2,  col: '#4589FF',              d: '一颗半透明细胞落下，长成一朵花' },
+  { n: '正常分裂', t0: 2.2,  t1: 4.6,  col: '#0F62FE',              d: '1→2→4→8，排成整齐的簇，长到够用就停' },
+  { n: '越界',   t0: 4.6,  t1: 6.4,  col: '#DA1E28',              d: '一朵变色，无视停止波纹，继续裂出一朵' },
+  { n: '转场',   t0: 6.4,  t1: 8.2,  col: '#0043CE',              d: '簇向上翻起，细胞就位成脑的回沟' },
+  { n: '生长',   t0: 8.2,  t1: 11.0, col: '#394B59',              d: '肿瘤在组织内长大，把相邻回沟推开压平' },
+  { n: '侵润',   t0: 11.0, t1: 13.2, col: '#5C7080',              d: '指状触须沿纤维束向外，边界始终糊着' },
+  { n: '收',     t0: 13.2, t1: 14.0, col: '#8D9AA6',              d: '脑淡出，只剩中心那团还在分裂' },
+];
+
+// ── 时间条 ──
+const strip = document.getElementById('strip'), ticks = document.getElementById('ticks');
+const TOTAL = 14;
+ACTS.forEach(a => {
+  const d = document.createElement('div');
+  d.className = 'band' + (a.dark ? ' dark' : '');
+  d.style.background = a.col;
+  d.style.flex = String(a.t1 - a.t0);
+  d.innerHTML = `<span>${a.n}</span>`;
+  strip.appendChild(d);
+});
+for (let s = 0; s <= TOTAL; s += 2) {
+  const i = document.createElement('i'); i.style.left = (s / TOTAL * 100) + '%'; ticks.appendChild(i);
+  const b = document.createElement('b'); b.style.left = (s / TOTAL * 100) + '%'; b.textContent = s + 's'; ticks.appendChild(b);
+}
+
+// ── 画布工具 ──
+const W = 260, H = 230;
+
+function ground(ctx, cx, cy, s, n) {
+  const P = (i, j) => [cx + (i - j) * 0.866 * s, cy + (i + j) * 0.5 * s];
+  ctx.strokeStyle = 'rgba(201,201,201,0.55)';
+  ctx.lineWidth = 0.8;
+  for (let k = -n; k <= n; k++) {
+    const a = P(-n, k), b = P(n, k);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    const c = P(k, -n), d = P(k, n);
+    ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke();
+  }
+}
+
+function flower(ctx, x, y, r, col, a = 1) {
+  ctx.globalAlpha = a;
+  ctx.strokeStyle = COL.greenDim; ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - r * 2.4); ctx.stroke();
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.arc(x, y - r * 2.9, r, 0, 7); ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function cell(ctx, x, y, r, col, a = 1) {
+  ctx.globalAlpha = a;
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+// 脑半球：穹顶 + 回沟
+function brain(ctx, cx, cy, R, a, tumour) {
+  ctx.globalAlpha = a;
+  ctx.fillStyle = COL.tissue;
+  ctx.strokeStyle = '#B4CDF5';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, R, R * 0.92, 0, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // 回沟
+  ctx.strokeStyle = 'rgba(180,205,245,0.9)';
+  ctx.lineWidth = 1;
+  const folds = [
+    [-0.62, 0.90, -0.30, 0.42], [-0.30, 0.42, -0.05, 0.86],
+    [-0.05, 0.86, 0.22, 0.34], [0.22, 0.34, 0.50, 0.78],
+    [0.50, 0.78, 0.72, 0.30],
+  ];
+  for (const [x0, y0, x1, y1] of folds) {
+    ctx.beginPath();
+    ctx.moveTo(cx + x0 * R, cy - y0 * R);
+    ctx.quadraticCurveTo(cx + (x0 + x1) / 2 * R, cy - (Math.max(y0, y1) + 0.18) * R, cx + x1 * R, cy - y1 * R);
+    ctx.stroke();
+  }
+
+  if (tumour) {
+    const { x, y, r, tendrils } = tumour;
+    // 触须
+    if (tendrils) {
+      ctx.strokeStyle = COL.redDim;
+      ctx.lineWidth = 1.3;
+      for (let i = 0; i < 9; i++) {
+        const th = Math.PI * (0.05 + 0.9 * i / 8);
+        const ex = cx + Math.cos(Math.PI - th) * R * 0.96;
+        const ey = cy - Math.sin(th) * R * 0.82;
+        ctx.beginPath();
+        ctx.moveTo(cx + x, cy - y);
+        ctx.quadraticCurveTo(
+          cx + x + (ex - cx - x) * 0.5, cy - y - 8,
+          ex, ey);
+        ctx.stroke();
+      }
+    }
+    // 瘤体
+    ctx.fillStyle = COL.red;
+    ctx.globalAlpha = a * 0.92;
+    ctx.beginPath();
+    const N = 22;
+    for (let i = 0; i <= N; i++) {
+      const th = i / N * Math.PI * 2;
+      const wob = 1 + 0.12 * Math.sin(th * 5 + 1.1) + 0.07 * Math.sin(th * 9);
+      const px = cx + x + Math.cos(th) * r * wob;
+      const py = cy - y + Math.sin(th) * r * 0.92 * wob;
+      i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ── 每幕的姿态 ──
+const POSE = {
+  0: (ctx, cx, cy) => { ground(ctx, cx, cy + 46, 13, 6); },
+
+  1: (ctx, cx, cy) => {
+    ground(ctx, cx, cy + 46, 13, 6);
+    ctx.globalAlpha = 0.35; cell(ctx, cx, cy - 34, 13, COL.light); ctx.globalAlpha = 1;
+    cell(ctx, cx, cy - 12, 6, COL.pale, 0.55);
+    flower(ctx, cx, cy + 22, 5, COL.pale, 0.75);
+  },
+
+  2: (ctx, cx, cy) => {
+    ground(ctx, cx, cy + 46, 13, 6);
+    const pts = [[-22, 6], [0, 0], [22, 6], [-11, 24], [11, 24], [-30, 30], [0, 34], [30, 30]];
+    for (const [dx, dy] of pts) flower(ctx, cx + dx, cy + dy, 5.5, COL.green, 1);
+    ctx.strokeStyle = 'rgba(15,98,254,0.35)';
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.ellipse(cx, cy + 16, 42, 21, 0, 0, 7); ctx.stroke();
+    ctx.setLineDash([]);
+  },
+
+  3: (ctx, cx, cy) => {
+    ground(ctx, cx, cy + 46, 13, 6);
+    const pts = [[-22, 6], [0, 0], [22, 6], [-11, 24], [11, 24], [-30, 30], [0, 34], [30, 30]];
+    pts.forEach(([dx, dy], i) => flower(ctx, cx + dx, cy + dy, 5.5, i === 4 ? COL.red : COL.green, i === 4 ? 1 : 0.5));
+    // 停止波纹：推到一半在红的那朵前面断开
+    ctx.strokeStyle = 'rgba(15,98,254,0.55)';
+    ctx.lineWidth = 1.1;
+    for (let k = 0; k < 2; k++) {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 16, 52 + k * 9, 26 + k * 5, 0, 0.35, Math.PI * 2 - 1.15);
+      ctx.stroke();
+    }
+    // 新裂出的一朵
+    flower(ctx, cx + 34, cy - 12, 6, COL.red, 1);
+  },
+
+  4: (ctx, cx, cy) => {
+    ground(ctx, cx, cy + 48, 12, 6);
+    // 细胞正在就位：一部分还在低位，一部分已抬成穹顶
+    for (let i = 0; i < 8; i++) {
+      const th = Math.PI * (0.08 + 0.84 * i / 7);
+      const x = cx + Math.cos(Math.PI - th) * 52;
+      const y = cy + 16 - Math.sin(th) * 30;
+      cell(ctx, x, y, 4.5, COL.light, 0.55);
+    }
+    ctx.globalAlpha = 0.35;
+    brain(ctx, cx, cy + 16, 56, 0.35);
+    ctx.globalAlpha = 1;
+  },
+
+  5: (ctx, cx, cy) => {
+    ground(ctx, cx, cy + 48, 12, 6);
+    brain(ctx, cx, cy + 16, 56, 0.85, { x: 6, y: 20, r: 15 });
+  },
+
+  6: (ctx, cx, cy) => {
+    ground(ctx, cx, cy + 48, 12, 6);
+    brain(ctx, cx, cy + 16, 56, 0.85, { x: 4, y: 18, r: 16, tendrils: true });
+  },
+
+  7: (ctx, cx, cy) => {
+    ground(ctx, cx, cy + 48, 12, 6);
+    brain(ctx, cx, cy + 16, 56, 0.22, { x: 4, y: 18, r: 13 });
+    cell(ctx, cx + 14, cy - 12, 4, COL.red, 0.9);
+  },
+};
+
+// ── 生成卡片 ──
+const cards = document.getElementById('cards');
+ACTS.forEach((a, i) => {
+  const card = document.createElement('div');
+  card.className = 'card';
+
+  const cv = document.createElement('canvas');
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  cv.width = W * dpr; cv.height = H * dpr;
+  cv.style.aspectRatio = `${W} / ${H}`;
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+  POSE[i](ctx, W / 2, H * 0.42);
+  card.appendChild(cv);
+
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.innerHTML = `<div><span class="n">${i + 1}. ${a.n}</span><span class="t">${a.t0.toFixed(1)}–${a.t1.toFixed(1)}s</span></div>
+                    <div class="d">${a.d}</div>`;
+  card.appendChild(meta);
+  cards.appendChild(card);
+});
+</script>
+</body>
+</html>

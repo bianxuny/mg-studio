@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>与鲨共舞 · 静态确认</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #F2F4F8; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 32px 16px 48px; }
+    h2 { font-size: 15px; font-weight: 600; margin: 0 auto 12px; max-width: 1080px; }
+    p.note { font-size: 13px; color: #697077; margin: 0 auto 16px; max-width: 1080px; line-height: 1.5; }
+    .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 8px rgba(54,64,77,.08); margin: 0 auto 28px; max-width: 1080px; overflow: hidden; }
+    .styles { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .styles figure { padding: 0; } .styles figcaption { text-align: center; font-size: 13px; padding: 0 0 12px; }
+    .styles figcaption b { font-weight: 600; } .styles figcaption i { font-style: normal; color: #697077; margin-left: 6px; }
+    .swatches { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; padding: 0 16px 18px; font-size: 12px; color: #697077; }
+    .swatches div { display: flex; align-items: center; gap: 6px; }
+    .swatches em { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+    #scene { width: 100%; max-width: 1080px; height: auto; display: block; }
+    canvas { max-width: 100%; height: auto; display: block; }
+  </style>
+</head>
+<body>
+  <h2>① 点阵（放大，三个姿态）</h2>
+  <p class="note">同 26 遥测鳐 / 32 双髻鲨的半调方点语言：纯方点、无平涂色块；蓝色系分区（核心沉、外缘亮），脚蹼青色，腕上 1 颗琥珀色潜水电脑（唯一暖色）。</p>
+  <div class="card">
+    <div class="styles">
+      <figure><canvas id="sA" width="1080" height="440"></canvas><figcaption><b>滑行</b><i>glide</i></figcaption></figure>
+      <figure><canvas id="sB" width="1080" height="440"></canvas><figcaption><b>伸手</b><i>reach</i></figcaption></figure>
+      <figure><canvas id="sC" width="1080" height="440"></canvas><figcaption><b>摆尾</b><i>kick</i></figcaption></figure>
+    </div>
+    <div class="swatches" id="sw"></div>
+  </div>
+
+  <h2>② 局部放大（头 / 气瓶 / 脚蹼）</h2>
+  <p class="note">面镜（镜片亮、镜框深）+ 呼吸器；背上气瓶（头侧带阀）；青色长脚蹼。</p>
+  <div class="card">
+    <div class="styles">
+      <figure><canvas id="zA" width="1080" height="640"></canvas><figcaption><b>头 · 面镜</b><i>×2.6</i></figcaption></figure>
+      <figure><canvas id="zB" width="1080" height="640"></canvas><figcaption><b>气瓶 · 躯干</b><i>×2.6</i></figcaption></figure>
+      <figure><canvas id="zC" width="1080" height="640"></canvas><figcaption><b>脚蹼</b><i>×2.6</i></figcaption></figure>
+    </div>
+  </div>
+
+  <h2>③ 实际尺寸（卡片画幅 1080×1244，1:1）</h2>
+  <p class="note">白底 + 等距网格 + 光柱（无魔法阵），潜水员与双髻鲨共舞；HUD 沿用 32 的墨色标注（DIV-36 / SHK-36）。</p>
+  <div class="card"><canvas id="scene" width="1080" height="1244"></canvas></div>
+
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>粉红水母 · 静态确认</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #F2F4F8; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 32px 16px 48px; }
+    h2 { font-size: 15px; font-weight: 600; margin: 0 auto 12px; max-width: 1080px; }
+    p.note { font-size: 13px; color: #697077; margin: 0 auto 16px; max-width: 1080px; line-height: 1.5; }
+    .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 8px rgba(54,64,77,.08); margin: 0 auto 28px; max-width: 1080px; overflow: hidden; }
+    .row { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .row canvas { width: 100%; height: auto; display: block; }
+    .labels { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; font-size: 13px; padding: 0 0 14px; color: #343A3F; }
+    .labels span b { font-weight: 600; } .labels span i { font-style: normal; color: #697077; margin-left: 6px; }
+    .styles { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .styles figure { padding: 0; } .styles figcaption { text-align: center; font-size: 13px; padding: 0 0 12px; }
+    .styles figcaption b { font-weight: 600; } .styles figcaption i { font-style: normal; color: #697077; margin-left: 6px; }
+    .swatches { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; padding: 0 16px 18px; font-size: 12px; color: #697077; }
+    .swatches div { display: flex; align-items: center; gap: 6px; }
+    .swatches em { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+    #scene { width: 100%; max-width: 1080px; height: auto; display: block; }
+  </style>
+</head>
+<body>
+  <h2>① 点阵（放大，收缩中态）</h2>
+  <p class="note">26 遥测鳐同款语言：纯半调方点，无平涂色块。触手改短改细（6 条 0.56–0.98R，2 条口腕 0.52–0.58R）。</p>
+  <div class="card">
+    <div class="styles">
+      <figure><canvas id="sA" width="480" height="640"></canvas><figcaption><b>点阵放大</b><i>dots</i></figcaption></figure>
+      <figure><canvas id="sB" width="480" height="640"></canvas><figcaption><b>相位 0.4</b><i>phase</i></figcaption></figure>
+      <figure><canvas id="sC" width="480" height="640"></canvas><figcaption><b>相位 2.1</b><i>phase</i></figcaption></figure>
+    </div>
+    <div class="swatches" id="sw"></div>
+  </div>
+
+  <h2>② 收缩三态（点阵放大）</h2>
+  <p class="note">舒张（pulse 0）伞盖宽扁、触手舒展 → 半收（0.5）→ 收缩（1）伞盖窄高、伞口内收、触手收拢拉长。</p>
+  <div class="card">
+    <div class="row"><canvas id="v0" width="480" height="640"></canvas><canvas id="v1" width="480" height="640"></canvas><canvas id="v2" width="480" height="640"></canvas></div>
+    <div class="labels"><span><b>舒张</b><i>pulse 0</i></span><span><b>半收</b><i>pulse 0.5</i></span><span><b>收缩</b><i>pulse 1</i></span></div>
+  </div>
+
+  <h2>③ 实际尺寸（卡片画幅 1080×1244，1:1，点阵）</h2>
+  <p class="note">白底 + 等距网格（沿用 26 / 系列规范），三只高低错落：先确认造型与画法，动画和配色权重再定。</p>
+  <div class="card"><canvas id="scene" width="1080" height="1244"></canvas></div>
+
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>

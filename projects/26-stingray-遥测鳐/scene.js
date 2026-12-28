@@ -6,7 +6,8 @@ import { ACTS } from './timeline.js';
 import { rng, clamp, lerp, ss, TAU, rgba } from '../../core/math.js';
 import { createIso, drawIsoGrid } from '../../core/iso.js';
 import { PALETTE as P } from '../../core/palette.js';
-import { createRay, placeRay, drawRay, halfSpan, CONFIG } from './ray.js';
+import { createRay, placeRay, drawRay, halfSpan, bodyPoint, CONFIG } from './ray.js';
+import { createSkeleton, drawBones } from './bones.js';
 
 export { CONFIG };
 
@@ -21,11 +22,31 @@ export async function createScene(canvas, S, F) {
   const k = u;                      // 世界单位 → 屏幕像素（等距投影自带 1:1 缩放）
 
   const ray = createRay(CONFIG);
+  // 骨骼直接映在主鱼身上（?nobones=1 关掉，?nofish=1 只看骨架）
+  const Q = new URLSearchParams(location.search);
+  // 外部页面（39 表盘光束）可在 createScene 前设 window.__MG_SCENE_OPTS 覆盖：nobones / nofish / ring / ringGain
+  const OPT = (typeof window !== 'undefined' && window.__MG_SCENE_OPTS) || {};
+  const NO_BONES = Q.has('nobones') || !!OPT.nobones;
+  const skel = NO_BONES ? null : createSkeleton(ray);
+  const NO_FISH = Q.has('nofish') || !!OPT.nofish;
+  const RING = OPT.ring || HUD, RING_GAIN = OPT.ringGain ?? 1;
+
+  // 两条伴游的粒子鱼：更小、更远，各有自己的阵发-滑翔节奏
+  const rayB = createRay({ ...CONFIG, seed: 141, span: 15, len: 24, tail: 14 });
+  const rayC = createRay({ ...CONFIG, seed: 205, span: 18, len: 29, tail: 17 });
   const r = rng(91);
 
-  // ── 相位查表：拍动频率会变（刺击时加快），用积分保证任意 t 都能直接求值
+  // ── 阵发-滑翔：真实鳐鱼不会匀速一直拍，而是拍几下、张开滑一段再拍
+  //    beat 0 = 完全滑翔（翼面几乎放平），1 = 全力拍动
+  const glideAt = t => {
+    const beat = 0.5 + 0.35 * Math.sin(t * 0.52 + 0.6) + 0.15 * Math.sin(t * 1.17 + 2.3);
+    return ss(clamp((beat - 0.22) / 0.60));
+  };
+
+  // ── 相位查表：拍动频率会变（滑翔时降到最低、刺击时加快），用积分保证任意 t 都能直接求值
   const DUR = ACTS.结束;
-  const hzAt = t => CONFIG.hz * (1 + 0.62 * ss(clamp((t - 7.05) / 0.5)) * (1 - ss(clamp((t - 8.55) / 0.95))));
+  const hzAt = t => CONFIG.hz * (0.70 + 0.50 * glideAt(t))
+    * (1 + 0.55 * ss(clamp((t - 16.2) / 0.5)) * (1 - ss(clamp((t - 17.8) / 1.0))));
   const NPH = Math.ceil(DUR * 480);
   const PH = new Float64Array(NPH + 1);
   for (let i = 1; i <= NPH; i++) PH[i] = PH[i - 1] + hzAt((i - 0.5) * DUR / NPH) * TAU * (DUR / NPH);
@@ -43,36 +64,84 @@ export async function createScene(canvas, S, F) {
     { t: 0.88, zeta: 0.10, dly: 0.33 },
   ];
 
-  // 进场 → 透视下的圆形巡游：世界坐标里走一个正圆，投到等距视角就是那个椭圆
-  const OMEGA = 0.50;          // 角速度 rad/s
-  const RAD = 30;              // 圆半径（世界单位）
+  // ── 三条鱼各自的航迹：从画面外进场 → 在高处平游一段 → 按错开的节奏沿 +Z 下潜
+  // ── 一条公共航迹，三条鱼错开时间、各走一条平行的车道：像一列鱼群，
+  //    进场 → 高处平游 → 下潜 → 从画面底部游出去，全程互不交叉
+  //    关键帧：[时间(沿航迹的秒), X, Z, 高度]
+  const ROUTE = [
+    [0.0, -144, -66, 66], [2.0, -71, -20, 64], [6.0, -25, 3, 61], [10.0, 14, 30, 56],
+    [13.0, 43, 50, 42], [16.0, 73, 73, 30], [19.0, 92, 95, 27], [21.0, 120, 123, 26],
+    [24.0, 181, 185, 25],
+  ];
 
-  function pose(t) {
-    const th = t * OMEGA + 2.05;
-    const e = ss(clamp((t + 0.15) / 2.8));         // 进场：从外圈螺旋收进来
-    const rad = lerp(RAD * 2.05, RAD, e);
-    const yaw = th + Math.PI / 2;                  // 鼻尖沿圆的切线
-    const dash = S.dash ?? 0;
+  // 关键帧之间用 Catmull-Rom 插值：速度连续，不会在拐点「一顿一顿」
+  function crPos(kf, t) {
+    const n = kf.length;
+    if (t <= kf[0][0]) return { x: kf[0][1], z: kf[0][2], alt: kf[0][3] };
+    if (t >= kf[n - 1][0]) { const l = kf[n - 1]; return { x: l[1], z: l[2], alt: l[3] }; }
+    let i = 0;
+    while (i < n - 2 && t > kf[i + 1][0]) i++;
+    const p0 = kf[Math.max(0, i - 1)], p1 = kf[i], p2 = kf[i + 1], p3 = kf[Math.min(n - 1, i + 2)];
+    const u = (t - p1[0]) / (p2[0] - p1[0]);
+    const cr = (a0, b0, c0, d0) => 0.5 * ((2 * b0) + (-a0 + c0) * u
+      + (2 * a0 - 5 * b0 + 4 * c0 - d0) * u * u + (-a0 + 3 * b0 - 3 * c0 + d0) * u * u * u);
+    return { x: cr(p0[1], p1[1], p2[1], p3[1]), z: cr(p0[2], p1[2], p2[2], p3[2]), alt: cr(p0[3], p1[3], p2[3], p3[3]) };
+  }
+
+  // 从航迹推出朝向、俯仰、坡度、振幅：朝向取切线，俯仰取自高度变化率
+  // opt: delay 出发延迟、lane 车道横向偏移、to/pf/po 拍动相位
+  function poseOn(t, opt = {}) {
+    const s = t - (opt.delay ?? 0);
+    const route = OPT.route || ROUTE;       // 外部（39 表盘）可换一条自制航迹（比如结尾的 U 形回环）
+    const pos = crPos(route, s);
+    const ahead = crPos(route, s + 0.08);
+    const far = crPos(route, s + 0.30);
+    let tx = ahead.x - pos.x, tz = ahead.z - pos.z;
+    const tl = Math.hypot(tx, tz) || 1;
+    tx /= tl; tz /= tl;
+
+    // 沿法线方向平移一条车道：三条鱼各走各的平行线，不会交叉
+    const lane = opt.lane ?? 0;
+    const x0 = pos.x - tz * lane;
+    const z0 = pos.z + tx * lane;
+
+    const yaw = Math.atan2(tz, tx);
+    const yaw2 = Math.atan2(far.z - pos.z, far.x - pos.x);
+    const climb = (ahead.alt - pos.alt) / 0.08;
+    const dy = ((yaw2 - yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    const g = glideAt(t + (opt.to ?? 0));
+    // 滚轮转向：外部（39 表盘光束）通过 window.__MG_SCENE_OPTS.steer 传弧度 → 偏航 + 横向偏移 + 侧倾
+    const st = OPT.steer || 0;
+    const lat = st * 26;
+    const dashD = opt.dash ? (S.dash ?? 0) * 10 : 0;
 
     return {
-      x: Math.cos(th) * rad + Math.cos(yaw) * dash * 14 + Math.sin(t * 0.53) * 1.2,
-      z: Math.sin(th) * rad + Math.sin(yaw) * dash * 14 + Math.sin(t * 0.71 + 1.1) * 1.2,
-      alt: 33 + Math.sin(t * 0.58 + 0.8) * 1.6 + Math.sin(t * 1.24) * 0.4,
-      yaw: yaw + Math.sin(t * 0.61 + 0.4) * 0.05,
-      pitch: 0.02 + Math.sin(t * 0.61 + 0.6) * 0.026,
-      roll: -0.13 - dash * 0.03 + Math.sin(t * 0.47) * 0.03,
-      amp: S.amp,
+      x: x0 + Math.cos(yaw) * dashD - Math.sin(yaw) * lat,
+      z: z0 + Math.sin(yaw) * dashD + Math.cos(yaw) * lat,
+      alt: pos.alt,
+      yaw: yaw + st,
+      pitch: 0.02 + clamp(climb * 0.045, -0.20, 0.20),
+      roll: clamp(-dy * 0.9, -0.42, 0.42) + Math.sin(phaseAt(t) * 0.55 + (opt.to ?? 0)) * 0.03 + st * 0.18,
+      amp: (S.amp ?? 1) * (0.28 + 0.72 * g),
       curl: S.curl ?? 0,
       curlSide: -1,
-      phase: phaseAt(t),
+      phase: phaseAt(t) * (opt.pf ?? 1) + (opt.po ?? 0),
       breathe: 1 + Math.sin(t * 0.72 + 0.5) * 0.008,
     };
   }
+
+  const pose = t => poseOn(t, { dash: true });
 
   const probeWorld = (pr, p) => {
     const hw = ray.span * Math.max(0.02, 0.34 * Math.sin(Math.PI * clamp(pr.t)));
     return placeRay(ray, p, { t: pr.t, zeta: pr.zeta, z: pr.zeta * hw, d: pr.t * ray.L }, k, iso);
   };
+
+  // 两条伴游鱼：同一条航迹，出发时间错开 1.6s，各走一条平行车道
+  const MATES = [
+    { ray: rayB, a: 0.52, opt: { delay: 1.6, lane: 17, to: 1.9, pf: 0.92, po: 0.7 } },
+    { ray: rayC, a: 0.66, opt: { delay: 3.2, lane: -17, to: 3.4, pf: 1.15, po: 2.2 } },
+  ];
 
   function render(t) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -84,18 +153,50 @@ export async function createScene(canvas, S, F) {
 
     const p = pose(t);
 
+    // 外部（40 触控条光束）只要姿态、不要 26 自己的画面：把主鱼 / 伴游鱼的姿态和 ray 交给回调后直接返回
+    if (OPT.onPose) {
+      OPT.onPose({
+        main: { ray, p },
+        mates: MATES.map(m => ({ ray: m.ray, p: poseOn(t, m.opt), a: m.a })),
+      }, t, S);
+      if (OPT.poseOnly) return;
+    }
+
+    // 外部（39 表盘光束）可读主鱼头部在画面里的位置（含缩放）与世界航向：把罗盘 HUD 装在鱼头上
+    if (OPT.onMain) {
+      const zx = W / 2, zy = H * 0.56;
+      const a = bodyPoint(p, k, iso, 15, 0, 0, CONFIG);
+      const st = OPT.steer || 0;
+      OPT.onMain({
+        x: zx + (a[0] - zx) * z,
+        y: zy + (a[1] - zy) * z,
+        yaw: p.yaw, yaw0: p.yaw - st,     // 当前世界航向 / 未转向时的航向（弧度）
+      });
+    }
+
     drawIsoGrid(ctx, iso, u, { extent: 82, step: 7, alpha: 0.8 });
 
     // HUD 地面层：环、刻度、扫描扇形
     const hub = { x: 0, z: 0 };
     drawRing(ctx, hub, t, S);
 
-    drawRay(ctx, ray, p, k, S, iso);
+    // 伴游鱼先画：更小更淡，压在环之上、主鱼之下
+    for (const m of MATES) drawRay(ctx, m.ray, poseOn(t, m.opt), k, S, iso, m.a);
+
+    if (!NO_FISH) drawRay(ctx, ray, p, k, S, iso);
+    // 骨骼映在主鱼身上
+    if (skel) drawBones(ctx, skel, p, k, iso, NO_FISH ? 0.95 : 0.80);
 
     // HUD 机载层：追踪框、引线、速度矢量、读数
     drawProbes(ctx, p, t, S);
-    drawVector(ctx, p, S);
     drawLabels(ctx, p, t, S);
+
+    // 片尾整体淡出到白底
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1 - clamp(S.fade ?? 1);
+    ctx.fillStyle = P.white;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
   }
@@ -116,20 +217,20 @@ export async function createScene(canvas, S, F) {
 
     ctx.save();
     ctx.lineWidth = Math.max(0.6, 0.14 * u);
-    ctx.strokeStyle = HUD;
+    ctx.strokeStyle = RING;
 
     // 外环
-    ctx.globalAlpha = 0.46 * a0; path(36); ctx.stroke();
+    ctx.globalAlpha = Math.min(1, 0.46 * RING_GAIN) * a0; path(36); ctx.stroke();
     // 内环
-    ctx.globalAlpha = 0.28 * a0; path(21); ctx.stroke();
+    ctx.globalAlpha = Math.min(1, 0.28 * RING_GAIN) * a0; path(21); ctx.stroke();
     // 虚线内圈
-    ctx.globalAlpha = 0.34 * a0;
+    ctx.globalAlpha = Math.min(1, 0.34 * RING_GAIN) * a0;
     ctx.setLineDash([2.2 * u, 4.4 * u]);
     path(28); ctx.stroke();
     ctx.setLineDash([]);
 
     // 刻度
-    ctx.globalAlpha = 0.52 * a0;
+    ctx.globalAlpha = Math.min(1, 0.52 * RING_GAIN) * a0;
     for (let i = 0; i < 36; i++) {
       const th = (i / 36) * TAU, long = i % 3 === 0;
       const r0 = 36, r1 = 36 - (long ? 3.4 : 1.9) * (i % 2 ? 0.6 : 1);
@@ -143,7 +244,7 @@ export async function createScene(canvas, S, F) {
     const trail = 16;
     for (let i = 0; i < trail; i++) {
       const th = sweep - i * 0.022;
-      ctx.globalAlpha = 0.40 * a0 * Math.pow(1 - i / trail, 2);
+      ctx.globalAlpha = Math.min(1, 0.40 * RING_GAIN) * a0 * Math.pow(1 - i / trail, 2);
       ctx.lineWidth = Math.max(0.5, 0.16 * u);
       const [x0, y0] = iso(hub.x, 0, hub.z);
       const [x1, y1] = iso(hub.x + Math.cos(th) * 36, 0, hub.z + Math.sin(th) * 36);
@@ -204,31 +305,6 @@ export async function createScene(canvas, S, F) {
         ctx.moveTo(px - dx * arm, py); ctx.lineTo(px, py); ctx.lineTo(px, py - dy * arm);
         ctx.stroke();
       }
-    }
-    ctx.restore();
-    ctx.globalAlpha = 1;
-  }
-
-  // 速度矢量：从机身中心拉一条带箭头的细线
-  function drawVector(ctx, p, S) {
-    if (S.track <= 0.001) return;
-    const kk = ss(clamp((S.track - 0.3) / 0.5));
-    const [x0, y0] = iso(p.x, p.alt, p.z);
-    const len = 26 + 12 * S.dash;
-    const [x1, y1] = iso(p.x + Math.cos(p.yaw) * len, p.alt, p.z + Math.sin(p.yaw) * len);
-    const th = Math.atan2((y1 - y0) / 0.5, x1 - x0);
-    ctx.save();
-    ctx.globalAlpha = 0.72 * kk;
-    ctx.strokeStyle = HUD;
-    ctx.lineWidth = Math.max(0.5, 0.13 * u);
-    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-    // 箭头
-    const ah = 6 * u;
-    for (const sgn of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x1 - Math.cos(th + sgn * 0.5) * ah, y1 - Math.sin(th + sgn * 0.5) * ah * 0.5);
-      ctx.stroke();
     }
     ctx.restore();
     ctx.globalAlpha = 1;
