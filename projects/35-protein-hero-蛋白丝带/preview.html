@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>蛋白丝带 · 动态预览</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #F2F4F8; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 32px 16px 48px; }
+    h2 { font-size: 15px; font-weight: 600; margin: 0 auto 12px; max-width: 1080px; }
+    p.note { font-size: 13px; color: #697077; margin: 0 auto 16px; max-width: 1080px; line-height: 1.6; }
+    .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 8px rgba(54,64,77,.08); margin: 0 auto 32px; max-width: 1080px; overflow: hidden; }
+    .card canvas { width: 100%; height: auto; display: block; }
+    .bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; font-size: 13px; }
+    .bar button { padding: 5px 14px; border: 1px solid #4589FF; background: #fff; color: #0F62FE; border-radius: 6px; font-size: 13px; cursor: pointer; }
+    .bar input[type=range] { flex: 1; }
+    .bar span { color: #697077; font-variant-numeric: tabular-nums; min-width: 96px; text-align: right; }
+  </style>
+</head>
+<body>
+  <h2>① 蛋白质动画（1064×766，1:1，10 s @ 30 fps 循环）</h2>
+  <p class="note">深色底 #10121d · 左侧 ASCII 字符场 / 右侧实体丝带 · 0–1.33 s 残基逐段描出（原页面 intro），之后丝带持续旋转、分界线缓慢摆动。背景四角 HUD 面板已去掉（代码留在 hud.js）。</p>
+  <div class="card">
+    <canvas id="ours" width="1064" height="766"></canvas>
+    <div class="bar">
+      <button id="play">暂停</button>
+      <input id="scrub" type="range" min="0" max="10" step="0.001" value="0" />
+      <span id="time">0.00 / 10.00 s</span>
+    </div>
+  </div>
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>

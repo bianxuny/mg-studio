@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>蛋白结构小卡 · 三方案静态确认</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=block" rel="stylesheet" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #E9EDF3; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 28px 16px 48px; }
+    .item { max-width: 540px; margin: 0 auto 40px; }
+    .item h2 { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .item p { font-size: 13px; color: #697077; margin-bottom: 12px; line-height: 1.5; }
+    canvas { width: 100%; height: auto; display: block; border-radius: 6px; box-shadow: 0 1px 10px rgba(20, 30, 50, .18); }
+  </style>
+</head>
+<body>
+  <div class="item">
+    <h2>方案 1｜产品 popover</h2>
+    <p>最贴参考图：上半结构条目列表 + 下半 Display / View / Residue 控件，蛋白丝带从右上角溢出卡边。</p>
+    <canvas id="s1" width="1080" height="1350"></canvas>
+  </div>
+  <div class="item">
+    <h2>方案 2｜结构工作台</h2>
+    <p>左 meta 三行 + 右嵌圆角视窗；下半保留控件。更像研究工具，蛋白在卡内窗而不是大面积溢出。</p>
+    <canvas id="s2" width="1080" height="1350"></canvas>
+  </div>
+  <div class="item">
+    <h2>方案 3｜极简一控 + Sketch 层</h2>
+    <p>卡面 + 右上蛋白（默认显示中间层 Sketch 线稿）+ Display 三态 ASCII / Sketch / Ribbon + RMSD chip。对应 proteinbase hero 后处理里的三层表现。</p>
+    <canvas id="s3" width="1080" height="1350"></canvas>
+  </div>
+  <div class="item">
+    <h2>三层对照｜同姿态纯态</h2>
+    <p>原站后处理分界扫过时的三种介质：左 ASCII 字符场 → 中 Sketch 轮廓线稿（更细的结构层）→ 右实体 Ribbon。</p>
+    <canvas id="layers" width="1080" height="420"></canvas>
+  </div>
+  <script type="module" src="./schemes.js"></script>
+</body>
+</html>

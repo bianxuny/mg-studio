@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>蛋白丝带 · 四个方向静帧</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #E9EDF3; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 28px 16px 48px; }
+    .item { max-width: 1080px; margin: 0 auto 44px; }
+    .item h2 { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .item p { font-size: 13px; color: #697077; margin-bottom: 12px; line-height: 1.55; }
+    canvas { width: 100%; height: auto; display: block; border-radius: 8px; box-shadow: 0 1px 14px rgba(20, 30, 50, .22); }
+  </style>
+</head>
+<body>
+  <div class="item">
+    <h2>① 折叠 —— 序列字符卷成实体</h2>
+    <p>左：一行肽链字符，可信度高低决定明暗。中：字符沿螺旋路径弯折、靠近观察者变亮变大。右：真实丝带，左缘还留着几颗正在接力的字。</p>
+    <canvas id="fold" width="1064" height="766"></canvas>
+  </div>
+  <div class="item">
+    <h2>② 点阵半调</h2>
+    <p>用真实渲染的亮度决定圆点大小。左深底冰蓝（35 的现有气质），右白底系列蓝（仓库主系列的气质），可用同一套数据两种输出。</p>
+    <canvas id="halftone" width="1064" height="766"></canvas>
+  </div>
+  <div class="item">
+    <h2>③ 蛋白晶体</h2>
+    <p>等距地面上一片分子阵列，每一格用 300 帧循环里不同的真实姿态；远淡近实，前面一颗主分子做焦点。</p>
+    <canvas id="crystal" width="1064" height="766"></canvas>
+  </div>
+  <div class="item">
+    <h2>④ 等高线 · 断层扫描</h2>
+    <p>左：等亮度轮廓线，像地形图。右：把每一行的截面轮廓叠成一摞切片，读作 CT 断层堆栈。</p>
+    <canvas id="contour" width="1064" height="766"></canvas>
+  </div>
+  <script type="module">
+    import { createIdeas } from './ideas.js';
+    const ideas = await createIdeas('./assets/modes');
+    for (const id of ['fold', 'halftone', 'crystal', 'contour']) {
+      const src = ideas[id]();
+      const out = document.getElementById(id);
+      out.getContext('2d').drawImage(src, 0, 0);
+    }
+    window.__ready = true;
+    window.__ideas = ideas;
+  </script>
+</body>
+</html>
