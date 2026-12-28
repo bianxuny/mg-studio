@@ -1,18 +1,20 @@
 // 导出 MP4：逐帧确定性渲染 → WebCodecs H.264 → MP4，自动编号不覆盖旧版本
-// 用法：pnpm export --project 01-digital-sea [--format card|wide|square|story]
+// 用法：pnpm export --project 01-digital-sea [--format card|wide|square|story] [--v vine]
 import fs from 'node:fs';
 import path from 'node:path';
 import { args, projectDir, withServer, withPage, ROOT } from './lib/common.mjs';
 
 const a = args(); const name = a.project; projectDir(name);
-const format = a.format || 'card';
+// 不传 --format 时用项目自己在 mountStage 里声明的默认画幅（没声明 = card）
 
-await withServer(base => withPage(`${base}/projects/${name}/?t=0&format=${format}`, async page => {
+const vq = a.v ? `&v=${a.v}` : '';
+await withServer(base => withPage(`${base}/projects/${name}/?t=0${a.format ? `&format=${a.format}` : ''}${vq}`, async page => {
   await page.waitForFunction('window.sceneReady === true', { timeout: 60000 });
   const meta = await page.evaluate(() => window.mgMeta);
+  const format = meta.format;
   const dir = path.join(ROOT, 'exports', name);
   fs.mkdirSync(dir, { recursive: true });
-  const stem = `${meta.title}-${format}-${meta.W}x${meta.H}-${meta.duration}s`;
+  const stem = `${meta.title}${a.v ? `-${a.v}` : ''}-${format}-${meta.W}x${meta.H}-${meta.duration}s`;
   let v = 1; while (fs.existsSync(path.join(dir, `${stem}-v${v}.mp4`))) v++;
   const out = path.join(dir, `${stem}-v${v}.mp4`);
   const t0 = Date.now();

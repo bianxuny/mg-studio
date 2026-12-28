@@ -6,7 +6,7 @@ description: 在本仓库（MG Studio）里做新的 MG 动画或修改已有动
 # MG 动画工作流（MG Studio）
 
 先读：`README.md`（命令与目录）、`docs/design-system.md`（视觉 + 动态规范 + 用户偏好）。
-参考实现：`projects/01-digital-sea/`（已定稿，结构与手法都可照抄）。
+参考实现：`projects/01-digital-sea-坠入数字海/`（已定稿，结构与手法都可照抄）。
 
 ## 0. 新项目开工
 1. `pnpm new <英文短名> --title "<中文标题>"`，复制 `projects/_template`，自动加编号前缀（如 `03-xxx`）
@@ -17,14 +17,14 @@ description: 在本仓库（MG Studio）里做新的 MG 动画或修改已有动
 
 ## 1. 方案先行（用户明确偏好）
 - 大改动、新段落：**先给文字方案**（分镜表：幕 / 时间 / 画面 / 和上一幕怎么接），用户确认后再写代码
-- 新造型（花、角色、物件）：**先出静态确认页**（三种状态放大 + 实际尺寸 1:1 场景），确认后再做动画。参考 `projects/01-digital-sea/tulip-preview.html`
+- 新造型（花、角色、物件）：**先出静态确认页**（三种状态放大 + 实际尺寸 1:1 场景），确认后再做动画。参考 `projects/01-digital-sea-坠入数字海/tulip-preview.html`
 - 用户只要文字方案时，不要动代码和视频
 
 ## 2. 写代码的分工
 - `timeline.js` = 导演：`ACTS`（幕名 → 秒，最后一个是「结束」= 片长）、`createState()`、`buildTimeline()` 用 `createTimeline(S, ACTS)` 的 `T()` / `hit()` / `finish()`
 - `scene.js` = 画面：`createScene(canvas, S, F)` 返回 `{ render(t) }`；大量粒子/花的逐个错落在这里按 ACTS 时刻算（GSAP 管段落，代码管个体）
 - 通用能力从 `core/` 取：`createIso`/`drawIsoGrid`、`rng`/缓动、`drawGlyph`、`PALETTE`
-- 改 `core/` 前后：用 `projects/01-digital-sea` 做回归（截同样时刻 PNG 做像素对比，应完全一致）
+- 改 `core/` 前后：用 `projects/01-digital-sea-坠入数字海` 做回归（截同样时刻 PNG 做像素对比，应完全一致）
 
 ## 3. 动态语言（详见 design-system.md）
 - 动作重叠接力（下一动作在上一动作 60–70% 时开始）；动势接力（方向一致地传递）；全片主方向左→右/顺时针
@@ -33,6 +33,8 @@ description: 在本仓库（MG Studio）里做新的 MG 动画或修改已有动
 - 动作克制：主体不旋转、不缩放、不震屏、不闪白；次级动作只做轻微回弹/轻摆
 - 镜头：固定等距机位 + 全程 4–5% 极轻推镜
 - 白底、等距网格、系列蓝绿、**无任何文字**；远淡近实；群体元素中心密外围疏 + 外围半透明
+- **技术栈只许一套**：Canvas 2D 平涂，不做 3D 渲染（无光照/材质/透视）；3D 数学可以算位置，落笔必须平涂
+- 深海主题 UI / 遥测卡 / 点阵鳐鱼：另见 `.claude/skills/deep-sea-ui/SKILL.md`
 
 ## 4. 评审循环
 - 每次改完：`pnpm frames --project <名>`（或指定时刻）出联系表，**自己先读图检查**再汇报

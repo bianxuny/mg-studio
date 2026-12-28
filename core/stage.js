@@ -10,7 +10,7 @@ import { exportMP4 } from './export.js';
 
 gsap.registerPlugin(GSDevTools);
 
-export const FORMATS = { card: [1080, 1244], wide: [1920, 1080], square: [1080, 1080], story: [1080, 1920] };
+export const FORMATS = { card: [1080, 1244], wide: [1920, 1080], square: [1080, 1080], story: [1080, 1920], poster: [1080, 1350], hero: [1064, 766], stage: [880, 520], stage2x: [1760, 1040], watch: [792, 968], xhs: [1242, 1660], touchbar: [2170, 60], bar: [1920, 720] };
 
 const CSS = `
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -22,9 +22,9 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #F2F4F8; c
 #mg-stage canvas { max-width: 100%; max-height: 100%; display: block; box-shadow: 0 1px 12px rgba(54,64,77,.12); }
 #mg-devtools { position: fixed; left: 0; right: 0; bottom: 0; }`;
 
-export async function mountStage({ ACTS, createState, buildTimeline, createScene, music = null, title = document.title, fonts = ['700 54px "IBM Plex Mono"'] }) {
+export async function mountStage({ ACTS, createState, buildTimeline, createScene, music = null, title = document.title, fonts = ['700 54px "IBM Plex Mono"'], format: defaultFormat = 'card' }) {
   const params = new URLSearchParams(location.search);
-  const format = FORMATS[params.get('format')] ? params.get('format') : 'card';
+  const format = FORMATS[params.get('format')] ? params.get('format') : defaultFormat;
   const [W, H] = FORMATS[format];
 
   document.head.insertAdjacentHTML('beforeend', `<style>${CSS}</style>`);

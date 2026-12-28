@@ -25,7 +25,9 @@ core/                  所有项目共用的引擎（改这里 = 改所有项目
   math.js              rng(seed)、缓动、clamp/lerp、rgba
   sprites.js           0/1 字形与柔光缓存
   audio/synth.js       离线合成配乐：pad / pluck / bell / glock / wind，确定性、无版权
-  elements/            可复用元素：tulip / garden / petal / pill
+  elements/            可复用元素：tulip / garden / petal / pill / capsule-surface
+                       stingray（点阵鳐 + 骨骼，light/deep 两套配色）/ shark / butterfly / leg / jelly
+  mesh/                glTF 读取（glb）+ 网格烘焙成平涂位图
   palette.js           系列配色
 projects/
   _template/           新项目模板（pnpm new 复制它）

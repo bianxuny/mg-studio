@@ -1,14 +1,15 @@
 // 关键帧总览：在指定时刻逐帧渲染，拼成一张带时间标注的联系表（评审节奏用）
-// 用法：pnpm frames --project 01-digital-sea 0.5 3 6 9 12 14.5 [--cols 6] [--format card]
+// 用法：pnpm frames --project 01-digital-sea 0.5 3 6 9 12 14.5 [--cols 6] [--format card] [--v vine]
 //       不给时刻 → 自动按 ACTS 每幕取 2 帧
 import path from 'node:path';
 import { args, projectDir, withServer, withPage, save, ROOT } from './lib/common.mjs';
 
 const a = args(); const name = a.project; projectDir(name);
 const times = a._.map(Number);
-const out = path.join(ROOT, 'exports', name, 'frames', `keyframes-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.jpg`);
+const out = path.join(ROOT, 'exports', name, 'frames', `keyframes${a.v ? '-' + a.v : ''}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.jpg`);
 
-await withServer(base => withPage(`${base}/projects/${name}/?t=0&format=${a.format || 'card'}`, async page => {
+const vq = a.v ? `&v=${a.v}` : '';
+await withServer(base => withPage(`${base}/projects/${name}/?t=0${a.format ? `&format=${a.format}` : ''}${vq}`, async page => {
   await page.waitForFunction('window.sceneReady === true', { timeout: 60000 });
   const sheet = await page.evaluate(async (times, cols) => {
     const { acts, duration } = window.mgMeta;
