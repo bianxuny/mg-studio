@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>蛋白丝带 · 分子动力学预览</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #F2F4F8; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 32px 16px 48px; }
+    h2 { font-size: 15px; font-weight: 600; margin: 0 auto 12px; max-width: 1080px; }
+    p.note { font-size: 13px; color: #697077; margin: 0 auto 16px; max-width: 1080px; line-height: 1.6; }
+    .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 8px rgba(54,64,77,.08); margin: 0 auto 32px; max-width: 1080px; overflow: hidden; }
+    .card canvas { width: 100%; height: auto; display: block; }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; font-size: 13px; }
+    .bar button { padding: 5px 14px; border: 1px solid #4589FF; background: #fff; color: #0F62FE; border-radius: 6px; font-size: 13px; cursor: pointer; }
+    .bar button.on { background: #0F62FE; color: #fff; }
+    .bar input[type=range] { flex: 1; min-width: 160px; }
+    .bar span { color: #697077; font-variant-numeric: tabular-nums; min-width: 96px; text-align: right; }
+    .bar label { color: #697077; display: flex; align-items: center; gap: 4px; }
+  </style>
+</head>
+<body>
+  <h2>① 方案 B · 平涂原子云（分子动力学式运动，10 s 无缝循环）</h2>
+  <p class="note">同一个蛋白、同一机位、同一套蓝色渐变（HLA + β2M 浅蓝→冰白，KRAS 肽深蓝）。每个重原子一枚纯色圆片，远淡近实，不打光。
+    运动三层：整体<b>慢漂</b>（旋转扩散，过阻尼无回弹）· 凹槽螺旋等<b>集体呼吸</b>（ANM 低频模态）· 每个残基按实验 B 因子的<b>热抖动</b>；外圈半透明小点是水分子。</p>
+  <div class="card">
+    <canvas id="md" width="1064" height="766"></canvas>
+    <div class="bar">
+      <button id="play">暂停</button>
+      <input id="scrub" type="range" min="0" max="10" step="0.001" value="0" />
+      <span id="time">0.00 / 10.00 s</span>
+    </div>
+    <div class="bar">
+      <label>呼吸振幅 <input id="gain" type="range" min="0" max="4" step="0.1" value="1" style="width:120px"> <b id="gainV">×1.0</b></label>
+      <label><input id="water" type="checkbox" checked> 水分子</label>
+      <label><input id="spin" type="checkbox"> 用 hero 原来的匀速自转</label>
+    </div>
+    <div class="bar">
+      <b style="color:#343A3F">HUD（只在分子上）</b>
+      <label><input class="hud" data-k="groove" type="checkbox" checked> 凹槽宽度</label>
+      <label><input class="hud" data-k="peptide" type="checkbox" checked> 肽段追踪 / G12D</label>
+      <label><input class="hud" data-k="hot" type="checkbox" checked> 热抖动残基</label>
+      <label><input class="hud" data-k="chains" type="checkbox" checked> 链标签</label>
+    </div>
+  </div>
+
+  <h2>② 对照：现有 hero（丝带 + ASCII，匀速自转）</h2>
+  <div class="card">
+    <canvas id="ours" width="1064" height="766"></canvas>
+  </div>
+  <script type="module" src="./md-preview.js"></script>
+</body>
+</html>
