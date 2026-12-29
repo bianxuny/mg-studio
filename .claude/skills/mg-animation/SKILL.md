@@ -35,6 +35,7 @@ description: 在本仓库（MG Studio）里做新的 MG 动画或修改已有动
 - 白底、等距网格、系列蓝绿、**无任何文字**；远淡近实；群体元素中心密外围疏 + 外围半透明
 - **技术栈只许一套**：Canvas 2D 平涂，不做 3D 渲染（无光照/材质/透视）；3D 数学可以算位置，落笔必须平涂
 - 深海主题 UI / 遥测卡 / 点阵鳐鱼：另见 `.claude/skills/deep-sea-ui/SKILL.md`
+- 蛋白质 / 分子做成乐高积木拼装（离线 three.js 烘焙，路线 B 例外）：另见 `.claude/skills/lego-molecule/SKILL.md`
 
 ## 4. 评审循环
 - 每次改完：`pnpm frames --project <名>`（或指定时刻）出联系表，**自己先读图检查**再汇报
