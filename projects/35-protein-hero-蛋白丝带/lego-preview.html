@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>蛋白丝带 · 乐高积木版</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #F2F4F8; color: #343A3F; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; padding: 32px 16px 48px; }
+    h2 { font-size: 15px; font-weight: 600; margin: 0 auto 12px; max-width: 1080px; }
+    p.note { font-size: 13px; color: #697077; margin: 0 auto 16px; max-width: 1080px; line-height: 1.6; }
+    .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 8px rgba(54,64,77,.08); margin: 0 auto 32px; max-width: 1080px; overflow: hidden; }
+    .card canvas { width: 100%; height: auto; display: block; }
+    .bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; font-size: 13px; }
+    .bar button { padding: 5px 14px; border: 1px solid #4589FF; background: #fff; color: #0F62FE; border-radius: 6px; font-size: 13px; cursor: pointer; }
+    .bar input[type=range] { flex: 1; }
+    .bar span { color: #697077; font-variant-numeric: tabular-nums; min-width: 96px; text-align: right; }
+  </style>
+</head>
+<body>
+  <h2>乐高积木版 v5 · 丝带积木（1064×766，10 s @ 30 fps 循环）</h2>
+  <p class="note">参考 Epigenomes 封面的乐高画法，结合原 hero 的真实 7OW6 丝带形态与同一构图 / 旋转：螺旋 = 2×2 圆砖沿螺旋轴叠成圆柱，β 折叠 = 带凸点的厚板 + 箭头，loop = 顶面带凸点的弯管；α1α2 蓝 · α3 紫 · β2M 青绿 · 肽链橙 · G12D 金。0–6 s 按残基序列一节节翻转着扣上，G12D 最后落下弹一下。透明支架：沿链约每 30 Å 一根透明圆砖柱（底脚 2×2 圆板、顶托 2×2 圆板），落在圆形底板或下方先搭好的链段上，模型改为只绕竖直轴转；0–0.9 s 底板升起、凸点波纹亮起。背景 #10121d（与原 hero 一致）；浅底版：lego.html?bg=light；无支架：?support=0。成片：exports/35-protein-hero-蛋白丝带/蛋白丝带-乐高-1064x766-10s-v1.mp4。</p>
+  <div class="card">
+    <canvas id="ours" width="1064" height="766"></canvas>
+    <div class="bar">
+      <button id="play">暂停</button>
+      <input id="scrub" type="range" min="0" max="10" step="0.001" value="0" />
+      <span id="time">0.00 / 10.00 s</span>
+    </div>
+  </div>
+  <script type="module" src="./lego-preview.js"></script>
+</body>
+</html>
